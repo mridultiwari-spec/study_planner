@@ -1,0 +1,138 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prepex - Welcome</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/landing.css' %}">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="nav-brand">
+                <i class="fas fa-rocket"></i>
+                <span>Prepex</span>
+            </div>
+            <div class="nav-links" id="navLinks">
+                <a href="#about" class="nav-link">About</a>
+                <a href="/login/" class="nav-link nav-login">Login</a>
+                <a href="/register/" class="nav-link nav-signup">Sign Up</a>
+            </div>
+            <div class="hamburger" id="hamburger">
+                <span></span>
+                <span></span>
+                <span></span>
+            </div>
+        </div>
+    </nav>
+    <section class="hero">
+        <div class="hero-content">
+            <div class="hero-badge">
+                <i class="fas fa-sparkles"></i>
+                Launching Soon
+            </div>
+            
+            <div class="hero-title">
+                <span class="hero-subtitle">Welcome to</span>
+                <span class="hero-main">Prepex</span>
+                <span class="hero-description">Your AI Based study planner</span>
+            </div>
+            
+            <p class="hero-text">
+                Convert your study routine into a seamless experience with Prepex. 
+                Our AI-driven platform helps you plan, track, and optimize your learning journey.
+            </p>
+            
+            <div class="hero-buttons">
+                <a href="/login/" class="btn btn-primary">
+                    <i class="fas fa-sign-in-alt"></i>
+                    Login
+                </a>
+                <a href="/register/" class="btn btn-secondary">
+                    <i class="fas fa-user-plus"></i>
+                    Sign Up
+                </a>
+            </div>
+        </div>
+        <div class="hero-decoration">
+            <div class="floating-element element-1">
+                <i class="fas fa-cog"></i>
+            </div>
+            <div class="floating-element element-2">
+                <i class="fas fa-chart-line"></i>
+            </div>
+            <div class="floating-element element-3">
+                <i class="fas fa-users"></i>
+            </div>
+            <div class="floating-element element-4">
+                <i class="fas fa-cloud"></i>
+            </div>
+        </div>
+    </section>
+    <section class="about" id="about">
+        <div class="about-container">
+            <div class="section-title">
+                <span class="section-main">Why Choose Prepex?</span>
+            </div>
+            
+            <div class="about-grid">
+
+                <div class="about-card">
+                    <div class="about-icon">
+                        <i class="fas fa-headset"></i>
+                    </div>
+                    <h3>Smart Planning</h3>
+                    <p>This tool tracks your progress to create an optimized study plan based on your remaining exam days.</p>
+                </div>
+
+                <div class="about-card">
+                    <div class="about-icon">
+                        <i class="fas fa-bolt"></i>
+                    </div>
+                    <h3>Burnout Shield</h3>
+                    <p>Balances your workload dynamically to prevent study burnout and last-minute cramming.</p>
+                </div>
+                
+                <div class="about-card">
+                    <div class="about-icon">
+                        <i class="fas fa-shield-alt"></i>
+                    </div>
+                    <h3>Personalized Learning</h3>
+                    <p> Tailored study plans based on your routine and goals.</p>
+                </div>
+                <div class="about-card">
+                    <div class="about-icon">
+                        <i class="fas fa-heart"></i>
+                    </div>
+                    <h3>User Friendly</h3>
+                    <p>Easy to use interface that makes your learning experience enjoyable.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+    <footer class="footer">
+        <div class="footer-container">
+            <div class="footer-content">
+                <div class="footer-brand">
+                    <i class="fas fa-rocket"></i>
+                    <span>Prepex</span>
+                    <p>Building the future, one solution at a time.</p>
+                </div>
+                <div class="footer-links">
+                    <a href="#"><i class="fab fa-twitter"></i></a>
+                    <a href="#"><i class="fab fa-github"></i></a>
+                    <a href="#"><i class="fab fa-linkedin"></i></a>
+                    <a href="#"><i class="fab fa-youtube"></i></a>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <p>&copy; 2026 Prepex. All rights reserved.</p>
+            </div>
+        </div>
+    </footer>
+    <script src="{% static 'js/landing.js' %}"></script>
+</body>
+</html>
