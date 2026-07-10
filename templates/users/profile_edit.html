@@ -1,0 +1,265 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title }} - MyApp</title>
+
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/profile.css' %}">
+</head>
+
+<body>
+    <div class="dashboard-container">
+        <aside class="sidebar">
+            <div class="sidebar-brand">
+                <i class="fas fa-rocket"></i>
+                <span>MyApp</span>
+            </div>
+
+            <nav class="sidebar-nav">
+                <a href="{% url 'myapp:dashboard' %}" class="nav-item">
+                    <i class="fas fa-home"></i>
+                    <span>Dashboard</span>
+                </a>
+                <a href="{% url 'users:profile' %}" class="nav-item active">
+                    <i class="fas fa-user"></i>
+                    <span>Profile</span>
+                </a>
+                <a href="#" class="nav-item">
+                    <i class="fas fa-cog"></i>
+                    <span>Settings</span>
+                </a>
+                <a href="{% url 'users:logout' %}" class="nav-item logout">
+                    <i class="fas fa-sign-out-alt"></i>
+                    <span>Logout</span>
+                </a>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="user-info">
+                    <div class="user-avatar">
+                        {{ user.email|first|upper }}
+                    </div>
+                    <div class="user-details">
+                        <span class="user-name">{{ user.email }}</span>
+                        <span class="user-role">User</span>
+                    </div>
+                </div>
+            </div>
+        </aside>
+        <main class="main-content">
+            <header class="main-header">
+                <h1>
+                    {% if is_new_profile %}
+                    <i class="fas fa-hand-wave" style="color: #6C63FF;"></i> Welcome! Complete Your Profile
+                    {% else %}
+                    Edit Profile
+                    {% endif %}
+                </h1>
+                <div class="header-actions">
+                    {% if not is_new_profile %}
+                    <a href="{% url 'users:profile' %}" class="btn btn-secondary">
+                        <i class="fas fa-arrow-left"></i>
+                        Back to Profile
+                    </a>
+                    {% endif %}
+                </div>
+            </header>
+            {% if is_new_profile %}
+            <div class="welcome-banner">
+                <div class="welcome-icon">
+                    <i class="fas fa-rocket"></i>
+                </div>
+                <div class="welcome-text">
+                    <h2>Welcome to MyApp! 🎉</h2>
+                    <p>Please complete your profile to get started. This information helps us personalize your
+                        experience.</p>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if messages %}
+            <div class="messages">
+                {% for message in messages %}
+                <div class="alert alert-{{ message.tags }}">
+                    <i
+                        class="fas fa-{% if message.tags == 'success' %}check-circle{% else %}exclamation-circle{% endif %}"></i>
+                    {{ message }}
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <div class="profile-card edit-card">
+                <form method="POST" enctype="multipart/form-data" class="profile-form">
+                    {% csrf_token %}
+                    <div class="form-section">
+                        <h3><i class="fas fa-camera"></i> Profile Image</h3>
+                        <div class="image-upload-section">
+                            <div class="image-preview-container">
+                                <div class="image-preview" id="imagePreview">
+                                    {% if form.instance.image %}
+                                    <img src="{{ form.instance.image.url }}" alt="Profile Image" id="previewImage">
+                                    {% else %}
+                                    <div class="image-placeholder">
+                                        <i class="fas fa-user-circle"></i>
+                                        <span>No Image</span>
+                                    </div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <div class="image-upload-controls">
+                                {{ form.image }}
+                                <label for="{{ form.image.id_for_label }}" class="btn btn-secondary">
+                                    <i class="fas fa-upload"></i>
+                                    Choose Image
+                                </label>
+                                <p class="file-hint">Supported formats: JPG, PNG, GIF (Max: 5MB)</p>
+                            </div>
+                            {% if form.image.errors %}
+                            <div class="field-error">
+                                {% for error in form.image.errors %}
+                                <i class="fas fa-exclamation-circle"></i> {{ error }}
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="form-section">
+                        <h3><i class="fas fa-user-circle"></i> Personal Information</h3>
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label for="{{ form.first_name.id_for_label }}">
+                                    <i class="fas fa-user"></i>
+                                    First Name
+                                </label>
+                                {{ form.first_name }}
+                                {% if form.first_name.errors %}
+                                <div class="field-error">
+                                    {% for error in form.first_name.errors %}
+                                    <i class="fas fa-exclamation-circle"></i> {{ error }}
+                                    {% endfor %}
+                                </div>
+                                {% endif %}
+                            </div>
+
+                            <div class="form-group">
+                                <label for="{{ form.last_name.id_for_label }}">
+                                    <i class="fas fa-user"></i>
+                                    Last Name
+                                </label>
+                                {{ form.last_name }}
+                                {% if form.last_name.errors %}
+                                <div class="field-error">
+                                    {% for error in form.last_name.errors %}
+                                    <i class="fas fa-exclamation-circle"></i> {{ error }}
+                                    {% endfor %}
+                                </div>
+                                {% endif %}
+                            </div>
+
+                            <div class="form-group">
+                                <label for="{{ form.contact_no.id_for_label }}">
+                                    <i class="fas fa-phone"></i>
+                                    Contact Number
+                                </label>
+                                {{ form.contact_no }}
+                                {% if form.contact_no.errors %}
+                                <div class="field-error">
+                                    {% for error in form.contact_no.errors %}
+                                    <i class="fas fa-exclamation-circle"></i> {{ error }}
+                                    {% endfor %}
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-section">
+                        <h3><i class="fas fa-graduation-cap"></i> Academic Information</h3>
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label for="{{ form.target_examination.id_for_label }}">
+                                    <i class="fas fa-bullseye"></i>
+                                    Target Examination
+                                </label>
+                                {{ form.target_examination }}
+                                {% if form.target_examination.errors %}
+                                <div class="field-error">
+                                    {% for error in form.target_examination.errors %}
+                                    <i class="fas fa-exclamation-circle"></i> {{ error }}
+                                    {% endfor %}
+                                </div>
+                                {% endif %}
+                            </div>
+
+                            <div class="form-group">
+                                <label for="{{ form.academic_status.id_for_label }}">
+                                    <i class="fas fa-book"></i>
+                                    Academic Status
+                                </label>
+                                {{ form.academic_status }}
+                                {% if form.academic_status.errors %}
+                                <div class="field-error">
+                                    {% for error in form.academic_status.errors %}
+                                    <i class="fas fa-exclamation-circle"></i> {{ error }}
+                                    {% endfor %}
+                                </div>
+                                {% endif %}
+                            </div>
+
+                            <div class="form-group">
+                                <label for="{{ form.coaching_joined.id_for_label }}">
+                                    <i class="fas fa-school"></i>
+                                    Coaching Joined
+                                </label>
+                                {{ form.coaching_joined }}
+                                {% if form.coaching_joined.errors %}
+                                <div class="field-error">
+                                    {% for error in form.coaching_joined.errors %}
+                                    <i class="fas fa-exclamation-circle"></i> {{ error }}
+                                    {% endfor %}
+                                </div>
+                                {% endif %}
+                            </div>
+
+                            <div class="form-group">
+                                <label for="{{ form.expected_exam_date.id_for_label }}">
+                                    <i class="fas fa-calendar"></i>
+                                    Expected Exam Date
+                                </label>
+                                {{ form.expected_exam_date }}
+                                {% if form.expected_exam_date.errors %}
+                                <div class="field-error">
+                                    {% for error in form.expected_exam_date.errors %}
+                                    <i class="fas fa-exclamation-circle"></i> {{ error }}
+                                    {% endfor %}
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-save"></i>
+                            Save Profile
+                        </button>
+                        <!-- <a href="{% url 'users:profile' %}" class="btn btn-secondary">
+                            <i class="fas fa-times"></i>
+                            Cancel
+                        </a> -->
+                    </div>
+                </form>
+            </div>
+        </main>
+    </div>
+    <script src="{% static 'js/dashboard.js' %}"></script>
+    <script src="{% static 'js/profile.js' %}"></script>
+</body>
+
+</html>

@@ -156,10 +156,11 @@ body {
    MAIN CONTENT
    ============================================================ */
 .main-content {
-    margin-left: var(--sidebar-width);
+    margin-left: 260px;
     padding: 2rem;
     flex: 1;
     min-height: 100vh;
+    background: var(--dark);
 }
 
 .main-header {

@@ -12,20 +12,14 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 
 from pathlib import Path
 
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = 'django-insecure-7c285_&9zp&zmar()_4^allq0y0i!2dn0huvhht*ms8-2sa6ge'
 
-# SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
 ALLOWED_HOSTS = []
 
-# ============================================================
-# APPLICATION DEFINITION
-# ============================================================
 INSTALLED_APPS = [
     'django.contrib.admin',
     'django.contrib.auth',
@@ -45,18 +39,16 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'users.middleware.ProfileCompletionMiddleware',
 ]
 
 ROOT_URLCONF = 'myproject.urls'
 
-# ============================================================
-# TEMPLATES CONFIGURATION
-# ============================================================
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
         'DIRS': [
-            BASE_DIR / 'templates',  # ✅ ADD THIS - Global templates directory
+            BASE_DIR / 'templates',
         ],
         'APP_DIRS': True,
         'OPTIONS': {
@@ -72,9 +64,6 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'myproject.wsgi.application'
 
-# ============================================================
-# DATABASE CONFIGURATION (PostgreSQL)
-# ============================================================
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
@@ -85,10 +74,6 @@ DATABASES = {
         'PORT': '5432',
     }
 }
-
-# ============================================================
-# PASSWORD VALIDATION
-# ============================================================
 AUTH_PASSWORD_VALIDATORS = [
     {
         'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
@@ -104,55 +89,36 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
-# ============================================================
-# INTERNATIONALIZATION
-# ============================================================
 LANGUAGE_CODE = 'en-us'
 TIME_ZONE = 'UTC'
 USE_I18N = True
 USE_TZ = True
 
-# ============================================================
-# STATIC FILES (CSS, JavaScript, Images)
-# ============================================================
-STATIC_URL = '/static/'  # ✅ Changed from 'static/' to '/static/'
+STATIC_URL = '/static/' 
 
-# ✅ ADD THESE - Static files directories
 STATICFILES_DIRS = [
     BASE_DIR / 'static',
 ]
 
-# For production - where collected static files go
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
-# ============================================================
-# MEDIA FILES (User Uploads)
-# ============================================================
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
-# ============================================================
-# AUTHENTICATION & SESSION SETTINGS (For future use)
-# ============================================================
-# Login/Logout URLs
-LOGIN_URL = '/login/'  # Redirect here if not logged in
-LOGIN_REDIRECT_URL = '/'  # Redirect here after login
-LOGOUT_REDIRECT_URL = '/'  # Redirect here after logout
+
+LOGIN_URL = '/login/' 
+LOGIN_REDIRECT_URL = '/' 
+LOGOUT_REDIRECT_URL = '/'
 
 AUTH_USER_MODEL = 'users.CustomUser'
 
-# Session Settings (for "Remember Me" functionality)
-SESSION_COOKIE_AGE = 1209600  # 2 weeks in seconds (default)
+SESSION_COOKIE_AGE = 1209600 
 SESSION_COOKIE_NAME = 'sessionid'
-SESSION_SAVE_EVERY_REQUEST = True  # Refresh session on each request
-SESSION_EXPIRE_AT_BROWSER_CLOSE = False  # Keep session alive
+SESSION_SAVE_EVERY_REQUEST = True
+SESSION_EXPIRE_AT_BROWSER_CLOSE = False
 
-# Security Settings (for production - set to True when using HTTPS)
-SESSION_COOKIE_SECURE = False  # Set to True in production with HTTPS
-SESSION_COOKIE_HTTPONLY = True  # Prevent JavaScript access to cookies
-SESSION_COOKIE_SAMESITE = 'Lax'  # CSRF protection
+SESSION_COOKIE_SECURE = False
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = 'Lax'
 
-# ============================================================
-# DEFAULT AUTO FIELD
-# ============================================================
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'

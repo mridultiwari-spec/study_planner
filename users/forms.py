@@ -2,7 +2,8 @@ from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
-from .models import CustomUser
+from .models import CustomUser, UserProfile
+from django.utils import timezone
 import re
 
 
@@ -64,7 +65,6 @@ class CustomUserCreationForm(UserCreationForm):
         """
         email = self.cleaned_data.get('email')
         
-        # Check if email already exists
         if CustomUser.objects.filter(email=email).exists():
             raise ValidationError(
                 _('A user with this email already exists. Please login.')
@@ -78,37 +78,31 @@ class CustomUserCreationForm(UserCreationForm):
         """
         password = self.cleaned_data.get('password1')
         
-        # Check minimum length
         if len(password) < 8:
             raise ValidationError(
                 _('Password must be at least 8 characters long.')
             )
         
-        # Check for uppercase
         if not re.search(r'[A-Z]', password):
             raise ValidationError(
                 _('Password must contain at least one uppercase letter (A-Z).')
             )
         
-        # Check for lowercase
         if not re.search(r'[a-z]', password):
             raise ValidationError(
                 _('Password must contain at least one lowercase letter (a-z).')
             )
         
-        # Check for numbers
         if not re.search(r'[0-9]', password):
             raise ValidationError(
                 _('Password must contain at least one number (0-9).')
             )
         
-        # Check for special characters
         if not re.search(r'[!@#$%^&*(),.?":{}|<>]', password):
             raise ValidationError(
                 _('Password must contain at least one special character (!@#$%^&*()).')
             )
         
-        # Common password check
         common_passwords = [
             'password', 'password123', '12345678', 'qwertyui',
             'admin123', 'letmein', 'welcome1', 'Password123!'
@@ -138,9 +132,163 @@ class CustomUserCreationForm(UserCreationForm):
         Save the user with hashed password
         """
         user = super().save(commit=False)
-        user.username = self.cleaned_data['email']  # Use email as username
+        user.username = self.cleaned_data['email']
         user.set_password(self.cleaned_data['password1'])
         
         if commit:
             user.save()
         return user
+
+
+class UserProfileForm(forms.ModelForm):
+    """
+    User Profile Form with all profile fields
+    """
+    TARGET_EXAM_CHOICES = [
+        ('jee_2027', 'JEE 2027'),
+        ('jee_2028', 'JEE 2028'),
+        ('neet_2027', 'NEET 2027'),
+        ('neet_2029', 'NEET 2029'),
+        ('other', 'Other'),
+    ]
+    ACADEMIC_STATUS_CHOICES = [
+        ('11th', '11th'),
+        ('12th', '12th'),
+        ('1st_year_dropper', '1st Year Dropper'),
+        ('2nd_year_dropper', '2nd Year Dropper'),
+        ('other', 'Other'),
+    ]
+    COACHING_CHOICES = [
+        ('physicswallah', 'PhysicsWallah'),
+        ('allen', 'Allen'),
+        ('akash', 'Akash'),
+        ('resonance', 'Resonance'),
+        ('unacademy', 'Unacademy'),
+        ('other', 'Other'),
+    ]
+    first_name = forms.CharField(
+        required=True,
+        max_length=50,
+        widget=forms.TextInput(attrs={
+            'class': 'form-input',
+            'placeholder': 'Enter your first name'
+        }),
+        error_messages={
+            'required': 'First name is required'
+        }
+    )
+    
+    last_name = forms.CharField(
+        required=True,
+        max_length=50,
+        widget=forms.TextInput(attrs={
+            'class': 'form-input',
+            'placeholder': 'Enter your last name'
+        }),
+        error_messages={
+            'required': 'Last name is required'
+        }
+    )
+    
+    contact_no = forms.CharField(
+        required=True,
+        max_length=10,
+        widget=forms.TextInput(attrs={
+            'class': 'form-input',
+            'placeholder': 'Enter your contact number',
+            'type': 'tel',
+            'maxlength': '10',
+            'pattern': '[0-9]{10}'
+        }),
+        error_messages={
+            'required': 'Contact number is required',
+            'max_length': 'Contact number is too long. Please add correct contact number'
+        }
+    )
+    target_examination = forms.ChoiceField(
+        required=True,
+        choices=TARGET_EXAM_CHOICES,
+        widget=forms.Select(attrs={
+            'class': 'form-input form-select'
+        }),
+        error_messages={
+            'required': 'Please select your target examination'
+        }
+    )
+    
+    academic_status = forms.ChoiceField(
+        required=True,
+        choices=ACADEMIC_STATUS_CHOICES,
+        widget=forms.Select(attrs={
+            'class': 'form-input form-select'
+        }),
+        error_messages={
+            'required': 'Please select your academic status'
+        }
+    )
+    coaching_joined = forms.ChoiceField(
+        required=False,
+        choices=COACHING_CHOICES,
+        widget=forms.Select(attrs={
+            'class': 'form-input form-select'
+        })
+    )
+    
+    expected_exam_date = forms.DateField(
+        required=False,
+        widget=forms.DateInput(attrs={
+            'class': 'form-input',
+            'type': 'date',
+            'min': timezone.now().date().isoformat(),
+        })
+    )
+    image = forms.ImageField(
+        required=False,
+        widget=forms.FileInput(attrs={
+            'class': 'form-input-file',
+            'accept': 'image/*',
+            'id': 'profile-image-input'
+        })
+    )
+    
+    class Meta:
+        model = UserProfile
+        fields = [
+            'first_name',
+            'last_name',
+            'contact_no',
+            'target_examination',
+            'academic_status',
+            'coaching_joined',
+            'expected_exam_date',
+            'image'
+        ]
+    
+    def clean_contact_no(self):
+        """Validate contact number format - exactly 10 digits"""
+        contact_no = self.cleaned_data.get('contact_no')
+        cleaned = re.sub(r'[\s\-\(\)]', '', contact_no)
+        if not cleaned.isdigit():
+            raise ValidationError('Contact number should contain only digits.')
+        if len(cleaned) != 10:
+            raise ValidationError('Contact number must be exactly 10 digits.')
+        
+        return cleaned
+    
+    def clean_expected_exam_date(self):
+        """Validate expected exam date is in the future"""
+        from datetime import date
+        exam_date = self.cleaned_data.get('expected_exam_date')
+        
+        if exam_date and exam_date < date.today():
+            raise ValidationError('Expected exam date cannot be in the past.')
+        
+        return exam_date
+    
+    def save(self, commit=True):
+        """Save the profile"""
+        profile = super().save(commit=False)
+        
+        if commit:
+            profile.save()
+        return profile

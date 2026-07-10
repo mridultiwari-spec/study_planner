@@ -1,0 +1,157 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title }} - MyApp</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/profile.css' %}">
+</head>
+<body>
+    <div class="dashboard-container">
+        <aside class="sidebar">
+            <div class="sidebar-brand">
+                <i class="fas fa-rocket"></i>
+                <span>MyApp</span>
+            </div>
+            
+            <nav class="sidebar-nav">
+                <a href="{% url 'myapp:dashboard' %}" class="nav-item">
+                    <i class="fas fa-home"></i>
+                    <span>Dashboard</span>
+                </a>
+                <a href="{% url 'users:profile' %}" class="nav-item active">
+                    <i class="fas fa-user"></i>
+                    <span>Profile</span>
+                </a>
+                <a href="#" class="nav-item">
+                    <i class="fas fa-cog"></i>
+                    <span>Settings</span>
+                </a>
+                <a href="{% url 'users:logout' %}" class="nav-item logout">
+                    <i class="fas fa-sign-out-alt"></i>
+                    <span>Logout</span>
+                </a>
+            </nav>
+            
+            <div class="sidebar-footer">
+                <div class="user-info">
+                    <div class="user-avatar">
+                        {{ user.email|first|upper }}
+                    </div>
+                    <div class="user-details">
+                        <span class="user-name">{{ user.email }}</span>
+                        <span class="user-role">User</span>
+                    </div>
+                </div>
+            </div>
+        </aside>
+        <main class="main-content">
+            <header class="main-header">
+                <h1>My Profile</h1>
+                <div class="header-actions">
+                    <a href="{% url 'users:profile_edit' %}" class="btn btn-primary">
+                        <i class="fas fa-edit"></i>
+                        Edit Profile
+                    </a>
+                </div>
+            </header>
+            {% if messages %}
+                <div class="messages">
+                    {% for message in messages %}
+                        <div class="alert alert-{{ message.tags }}">
+                            <i class="fas fa-{% if message.tags == 'success' %}check-circle{% else %}exclamation-circle{% endif %}"></i>
+                            {{ message }}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+            <div class="profile-card">
+                <div class="profile-header">
+                    <div class="profile-image">
+                        {% if profile.image %}
+                            <img src="{{ profile.image.url }}" alt="{{ profile.full_name }}">
+                        {% else %}
+                            <div class="profile-avatar">
+                                {{ profile.full_name|first|upper }}
+                            </div>
+                        {% endif %}
+                    </div>
+                    <div class="profile-title">
+                        <h2>{{ profile.full_name }}</h2>
+                        <p class="profile-email">{{ user.email }}</p>
+                        <span class="profile-status status-active">Active</span>
+                    </div>
+                </div>
+
+                <div class="profile-body">
+                    <div class="profile-section">
+                        <h3><i class="fas fa-user-circle"></i> Personal Information</h3>
+                        <div class="profile-grid">
+                            <div class="profile-item">
+                                <span class="label">First Name</span>
+                                <span class="value">{{ profile.first_name }}</span>
+                            </div>
+                            <div class="profile-item">
+                                <span class="label">Last Name</span>
+                                <span class="value">{{ profile.last_name }}</span>
+                            </div>
+                            <div class="profile-item">
+                                <span class="label">Contact Number</span>
+                                <span class="value">{{ profile.contact_no }}</span>
+                            </div>
+                            <div class="profile-item">
+                                <span class="label">Email</span>
+                                <span class="value">{{ user.email }}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="profile-section">
+                        <h3><i class="fas fa-graduation-cap"></i> Academic Information</h3>
+                        <div class="profile-grid">
+                            <div class="profile-item">
+                                <span class="label">Target Examination</span>
+                                <span class="value">{{ profile.get_target_examination_display }}</span>
+                            </div>
+                            <div class="profile-item">
+                                <span class="label">Academic Status</span>
+                                <span class="value">{{ profile.get_academic_status_display }}</span>
+                            </div>
+                            <div class="profile-item">
+                                <span class="label">Coaching Joined</span>
+                                <span class="value">{{ profile.get_coaching_joined_display|default:"Not specified" }}</span>
+                            </div>
+                            {% if profile.expected_exam_date %}
+                            <div class="profile-item">
+                                <span class="label">Expected Exam Date</span>
+                                <span class="value">{{ profile.expected_exam_date|date:"F d, Y" }}</span>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="profile-section">
+                        <h3><i class="fas fa-clock"></i> Account Information</h3>
+                        <div class="profile-grid">
+                            <div class="profile-item">
+                                <span class="label">Member Since</span>
+                                <span class="value">{{ user.date_joined|date:"F d, Y" }}</span>
+                            </div>
+                            <div class="profile-item">
+                                <span class="label">Last Login</span>
+                                <span class="value">{{ user.last_login|timesince }} ago</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="{% static 'js/dashboard.js' %}"></script>
+</body>
+</html>

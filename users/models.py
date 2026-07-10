@@ -154,22 +154,33 @@ class UserProfile(models.Model):
     )
     
     ACADEMIC_STATUS_CHOICES = [
-        ('student', 'Student'),
-        ('graduate', 'Graduate'),
-        ('working', 'Working Professional'),
+        ('11th', '11th'),
+        ('12th', '12th'),
+        ('1st_year_dropper', '1st Year Dropper'),
+        ('2nd_year_dropper', '2nd Year Dropper'),
         ('other', 'Other'),
     ]
     
     academic_status = models.CharField(
         max_length=20,
         choices=ACADEMIC_STATUS_CHOICES,
-        default='student',
+        default='11th',
         verbose_name=_('Academic Status')
     )
     
-    # Optional Fields
+    # Coaching Choices
+    COACHING_CHOICES = [
+        ('physicswallah', 'PhysicsWallah'),
+        ('allen', 'Allen'),
+        ('akash', 'Akash'),
+        ('resonance', 'Resonance'),
+        ('unacademy', 'Unacademy'),
+        ('other', 'Other'),
+    ]
+    
     coaching_joined = models.CharField(
-        max_length=100,
+        max_length=50,
+        choices=COACHING_CHOICES,
         blank=True,
         null=True,
         verbose_name=_('Coaching Joined')
@@ -211,3 +222,41 @@ class UserProfile(models.Model):
     def has_profile_image(self):
         """Check if profile has an image"""
         return bool(self.image)
+    
+    # ============================================================
+    # DISPLAY METHODS FOR CHOICES
+    # ============================================================
+    
+    def get_target_examination_display(self):
+        """Get display value for target examination"""
+        TARGET_EXAM_CHOICES = {
+            'jee_2027': 'JEE 2027',
+            'jee_2028': 'JEE 2028',
+            'neet_2027': 'NEET 2027',
+            'neet_2029': 'NEET 2029',
+            'other': 'Other',
+        }
+        return TARGET_EXAM_CHOICES.get(self.target_examination, self.target_examination)
+    
+    def get_academic_status_display(self):
+        """Get display value for academic status"""
+        ACADEMIC_STATUS_CHOICES = {
+            '11th': '11th',
+            '12th': '12th',
+            '1st_year_dropper': '1st Year Dropper',
+            '2nd_year_dropper': '2nd Year Dropper',
+            'other': 'Other',
+        }
+        return ACADEMIC_STATUS_CHOICES.get(self.academic_status, self.academic_status)
+    
+    def get_coaching_joined_display(self):
+        """Get display value for coaching joined"""
+        COACHING_CHOICES = {
+            'physicswallah': 'PhysicsWallah',
+            'allen': 'Allen',
+            'akash': 'Akash',
+            'resonance': 'Resonance',
+            'unacademy': 'Unacademy',
+            'other': 'Other',
+        }
+        return COACHING_CHOICES.get(self.coaching_joined, 'Not specified')

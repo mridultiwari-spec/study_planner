@@ -1,11 +1,13 @@
 from django.shortcuts import render, redirect
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.decorators import login_required
+from django.contrib.messages import get_messages
 from django.urls import reverse
 from django.views import View
 from django.utils.translation import gettext_lazy as _
-from .forms import CustomUserCreationForm
-from django.contrib.auth import logout
+from .forms import CustomUserCreationForm, UserProfileForm
+from .models import UserProfile
 
 class RegisterView(View):
     """
@@ -69,13 +71,15 @@ class CustomLoginView(View):
     template_name = 'users/login.html'
     
     def get(self, request):
-        """
-        Display login form
-        """
-        # If user is already logged in, redirect to landing page
+        storage = get_messages(request)
+        storage.used = True
+        
         if request.user.is_authenticated:
-            messages.info(request, _('You are already logged in.'))
-            return redirect('myapp:dashboard')
+            try:
+                profile = request.user.profile
+                return redirect('myapp:dashboard')
+            except UserProfile.DoesNotExist:
+                return redirect('users:profile_edit')
         
         return render(request, self.template_name)
     
@@ -83,12 +87,9 @@ class CustomLoginView(View):
         """
         Process login form
         """
-        # Get form data
         email = request.POST.get('email')
         password = request.POST.get('password')
         remember_me = request.POST.get('remember_me')
-        
-        # Authenticate user
         user = authenticate(request, email=email, password=password)
         
         if user is not None:
@@ -119,3 +120,69 @@ def custom_logout(request):
     logout(request)
     messages.success(request, 'You have been successfully logged out.')
     return redirect('myapp:landing')
+
+@login_required
+def profile_view(request):
+    """
+    Display user profile
+    """
+    try:
+        profile = request.user.profile
+    except UserProfile.DoesNotExist:
+        profile = UserProfile.objects.create(
+            user=request.user,
+            first_name=request.user.first_name or '',
+            last_name=request.user.last_name or ''
+        )
+    
+    context = {
+        'profile': profile,
+        'user': request.user,
+        'title': 'My Profile'
+    }
+    return render(request, 'users/profile.html', context)
+
+
+@login_required
+def profile_edit_view(request):
+    """
+    Edit user profile - Only creates profile on successful form submission
+    """
+    try:
+        profile = request.user.profile
+        is_new_profile = False
+    except UserProfile.DoesNotExist:
+        profile = None
+        is_new_profile = True
+    
+    if request.method == 'POST':
+        if profile is None:
+            profile = UserProfile(user=request.user)
+        
+        form = UserProfileForm(request.POST, request.FILES, instance=profile)
+        
+        if form.is_valid():
+            form.save()
+            
+            if is_new_profile:
+                messages.success(request, 'Profile created successfully! Welcome to your dashboard.')
+            else:
+                messages.success(request, 'Your profile has been updated successfully!')
+            
+            return redirect('users:profile')
+        else:
+            messages.error(request, 'Please correct the errors below.')
+    else:
+        if profile is None:
+            form = UserProfileForm()
+        else:
+            form = UserProfileForm(instance=profile)
+    
+    context = {
+        'form': form,
+        'profile': profile,
+        'user': request.user,
+        'title': 'Complete Your Profile' if is_new_profile else 'Edit Profile',
+        'is_new_profile': is_new_profile
+    }
+    return render(request, 'users/profile_edit.html', context)

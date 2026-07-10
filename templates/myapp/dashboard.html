@@ -6,16 +6,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard - MyApp</title>
-
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
-        rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
 </head>
 
 <body>
     <div class="dashboard-container">
-        <!-- Sidebar -->
         <aside class="sidebar">
             <div class="sidebar-brand">
                 <i class="fas fa-rocket"></i>
@@ -27,7 +24,7 @@
                     <i class="fas fa-home"></i>
                     <span>Dashboard</span>
                 </a>
-                <a href="#" class="nav-item">
+                <a href="{% url 'users:profile' %}" class="nav-item">
                     <i class="fas fa-user"></i>
                     <span>Profile</span>
                 </a>
@@ -48,34 +45,30 @@
             <div class="sidebar-footer">
                 <div class="user-info">
                     <div class="user-avatar">
-                        {{ user.email|first|upper }}
+                        {{ display_name|first|upper }}
                     </div>
                     <div class="user-details">
-                        <span class="user-name">{{ user.email }}</span>
+                        <span class="user-name">{{ display_name }}</span>
                         <span class="user-role">User</span>
                     </div>
                 </div>
             </div>
         </aside>
-
-        <!-- Main Content -->
         <main class="main-content">
             <header class="main-header">
-                <h1>Welcome back, {{ user.email|slice:":20" }}!</h1>
+                <h1>Welcome back, {{ display_name }}!</h1>
                 <div class="header-actions">
                     <span class="date">{{ now|date:"l, F j, Y" }}</span>
                 </div>
             </header>
-
-            <!-- Stats Cards -->
             <section class="stats-grid">
                 <div class="stat-card">
                     <div class="stat-icon" style="background: rgba(108, 99, 255, 0.1); color: #6C63FF;">
                         <i class="fas fa-user"></i>
                     </div>
                     <div class="stat-info">
-                        <h3>Member Since</h3>
-                        <p>{{ user.date_joined|date:"M d, Y" }}</p>
+                        <h3>Name</h3>
+                        <p>{{ display_name }}</p>
                     </div>
                 </div>
 
@@ -109,8 +102,6 @@
                     </div>
                 </div>
             </section>
-
-            <!-- Welcome Section -->
             <section class="welcome-section">
                 <div class="welcome-card">
                     <h2>🚀 Welcome to Your Dashboard!</h2>
