@@ -50,7 +50,6 @@ class CustomUser(AbstractUser):
     4. Django recommends it for new projects
     """
     
-    # Email is the unique identifier
     email = models.EmailField(
         _('email address'),
         unique=True,
@@ -59,7 +58,6 @@ class CustomUser(AbstractUser):
         }
     )
     
-    # Username is not required (we use email instead)
     username = models.CharField(
         _('username'),
         max_length=150,
@@ -68,7 +66,6 @@ class CustomUser(AbstractUser):
         null=True
     )
     
-    # Additional fields for future use
     phone = models.CharField(
         max_length=15,
         blank=True,
@@ -81,15 +78,12 @@ class CustomUser(AbstractUser):
         help_text='Designates whether the user has verified their email.'
     )
     
-    # Timestamps
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     
-    # Use email for login
     USERNAME_FIELD = 'email'
-    REQUIRED_FIELDS = []  # Email & password are required by default
+    REQUIRED_FIELDS = []
     
-    # Use custom manager
     objects = CustomUserManager()
     
     class Meta:
@@ -123,7 +117,6 @@ class UserProfile(models.Model):
     User Profile model - Extends CustomUser with additional fields
     """
     
-    # Link to User (One-to-One relationship)
     user = models.OneToOneField(
         CustomUser,
         on_delete=models.CASCADE,
@@ -131,7 +124,6 @@ class UserProfile(models.Model):
         verbose_name=_('User')
     )
     
-    # Personal Information
     first_name = models.CharField(
         max_length=50,
         verbose_name=_('First Name')
@@ -147,10 +139,11 @@ class UserProfile(models.Model):
         verbose_name=_('Contact Number')
     )
     
-    # Academic Information
-    target_examination = models.CharField(
-        max_length=100,
-        verbose_name=_('Target Examination')
+    image = models.ImageField(
+        upload_to='profile_images/',
+        blank=True,
+        null=True,
+        verbose_name=_('Profile Image')
     )
     
     ACADEMIC_STATUS_CHOICES = [
@@ -158,6 +151,7 @@ class UserProfile(models.Model):
         ('12th', '12th'),
         ('1st_year_dropper', '1st Year Dropper'),
         ('2nd_year_dropper', '2nd Year Dropper'),
+        ('3rd_year_dropper', '3rd Year Dropper'),
         ('other', 'Other'),
     ]
     
@@ -168,22 +162,26 @@ class UserProfile(models.Model):
         verbose_name=_('Academic Status')
     )
     
-    # Coaching Choices
-    COACHING_CHOICES = [
-        ('physicswallah', 'PhysicsWallah'),
-        ('allen', 'Allen'),
-        ('akash', 'Akash'),
-        ('resonance', 'Resonance'),
-        ('unacademy', 'Unacademy'),
+    years_dropped = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        verbose_name=_('Years Dropped')
+    )
+    
+    TARGET_EXAM_CHOICES = [
+        ('jee_2027', 'JEE 2027'),
+        ('jee_2028', 'JEE 2028'),
+        ('neet_2027', 'NEET 2027'),
+        ('neet_2028', 'NEET 2028'),
         ('other', 'Other'),
     ]
     
-    coaching_joined = models.CharField(
-        max_length=50,
-        choices=COACHING_CHOICES,
-        blank=True,
-        null=True,
-        verbose_name=_('Coaching Joined')
+    target_examination = models.CharField(
+        max_length=20,
+        choices=TARGET_EXAM_CHOICES,
+        default='jee_2027',
+        verbose_name=_('Target Examination')
     )
     
     expected_exam_date = models.DateField(
@@ -191,28 +189,49 @@ class UserProfile(models.Model):
         null=True,
         verbose_name=_('Expected Exam Date')
     )
-    
-    # Profile Image
-    image = models.ImageField(
-        upload_to='profile_images/',
-        blank=True,
-        null=True,
-        verbose_name=_('Profile Image')
+
+    has_coaching = models.BooleanField(
+        default=False,
+        verbose_name=_('Has Coaching')
     )
     
-    # Timestamps
+    COACHING_CHOICES = [
+        ('physicswallah', 'PhysicsWallah'),
+        ('resonance', 'Resonance'),
+        ('allen', 'Allen'),
+        ('akash', 'Akash'),
+        ('unacademy', 'Unacademy'),
+    ]
+    
+    coaching_name = models.CharField(
+        max_length=50,
+        choices=COACHING_CHOICES,
+        blank=True,
+        null=True,
+        verbose_name=_('Coaching Name')
+    )
+    
+    BATCH_CHOICES = [
+        ('morning', 'Morning Batch'),
+        ('evening', 'Evening Batch'),
+    ]
+    
+    coaching_batch = models.CharField(
+        max_length=20,
+        choices=BATCH_CHOICES,
+        blank=True,
+        null=True,
+        verbose_name=_('Coaching Batch')
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-    
     class Meta:
         db_table = 'users_userprofile'
         verbose_name = _('User Profile')
         verbose_name_plural = _('User Profiles')
         ordering = ['-created_at']
-    
     def __str__(self):
         return f"{self.first_name} {self.last_name} - {self.user.email}"
-    
     @property
     def full_name(self):
         """Return the full name"""
@@ -223,40 +242,226 @@ class UserProfile(models.Model):
         """Check if profile has an image"""
         return bool(self.image)
     
-    # ============================================================
-    # DISPLAY METHODS FOR CHOICES
-    # ============================================================
-    
-    def get_target_examination_display(self):
-        """Get display value for target examination"""
-        TARGET_EXAM_CHOICES = {
-            'jee_2027': 'JEE 2027',
-            'jee_2028': 'JEE 2028',
-            'neet_2027': 'NEET 2027',
-            'neet_2029': 'NEET 2029',
-            'other': 'Other',
-        }
-        return TARGET_EXAM_CHOICES.get(self.target_examination, self.target_examination)
-    
+    @property
+    def is_coaching_joined(self):
+        """Check if user has joined coaching"""
+        return self.has_coaching and bool(self.coaching_name)
+
     def get_academic_status_display(self):
         """Get display value for academic status"""
-        ACADEMIC_STATUS_CHOICES = {
+        ACADEMIC_STATUS_DISPLAY = {
             '11th': '11th',
             '12th': '12th',
             '1st_year_dropper': '1st Year Dropper',
             '2nd_year_dropper': '2nd Year Dropper',
             'other': 'Other',
         }
-        return ACADEMIC_STATUS_CHOICES.get(self.academic_status, self.academic_status)
+        return ACADEMIC_STATUS_DISPLAY.get(self.academic_status, self.academic_status)
     
-    def get_coaching_joined_display(self):
-        """Get display value for coaching joined"""
-        COACHING_CHOICES = {
-            'physicswallah': 'PhysicsWallah',
-            'allen': 'Allen',
-            'akash': 'Akash',
-            'resonance': 'Resonance',
-            'unacademy': 'Unacademy',
+    def get_target_examination_display(self):
+        """Get display value for target examination"""
+        TARGET_EXAM_DISPLAY = {
+            'jee_2027': 'JEE 2027',
+            'jee_2028': 'JEE 2028',
+            'neet_2027': 'NEET 2027',
+            'neet_2028': 'NEET 2028',
             'other': 'Other',
         }
-        return COACHING_CHOICES.get(self.coaching_joined, 'Not specified')
+        return TARGET_EXAM_DISPLAY.get(self.target_examination, self.target_examination)
+    
+    def get_coaching_name_display(self):
+        """Get display value for coaching name"""
+        COACHING_DISPLAY = {
+            'physicswallah': 'PhysicsWallah',
+            'resonance': 'Resonance',
+            'allen': 'Allen',
+            'akash': 'Akash',
+            'unacademy': 'Unacademy',
+        }
+        return COACHING_DISPLAY.get(self.coaching_name, 'Not specified')
+    
+    def get_coaching_batch_display(self):
+        """Get display value for coaching batch"""
+        BATCH_DISPLAY = {
+            'morning': 'Morning Batch',
+            'evening': 'Evening Batch',
+        }
+        return BATCH_DISPLAY.get(self.coaching_batch, 'Not specified')
+    
+    def is_profile_complete(self):
+        """Check if all required fields are filled"""
+        required_fields = [
+            self.first_name,
+            self.last_name,
+            self.contact_no,
+            self.academic_status,
+            self.target_examination,
+        ]
+
+        if not all(required_fields):
+            return False
+        
+        if self.academic_status == 'other' and not self.years_dropped:
+            return False
+        
+        return True
+
+# ============================================================
+# SUBJECT, CHAPTER & PROGRESS MODELS (Add this after UserProfile)
+# ============================================================
+
+class Subject(models.Model):
+    """
+    Subject model - Static master data for JEE/NEET subjects
+    """
+    EXAM_TYPE_CHOICES = [
+        ('JEE', 'JEE'),
+        ('NEET', 'NEET'),
+        ('BOTH', 'Both'),
+    ]
+    
+    name = models.CharField(
+        max_length=50,
+        verbose_name=_('Subject Name')
+    )
+    
+    exam_type = models.CharField(
+        max_length=10,
+        choices=EXAM_TYPE_CHOICES,
+        verbose_name=_('Exam Type')
+    )
+    
+    icon = models.CharField(
+        max_length=20,
+        blank=True,
+        verbose_name=_('Icon')
+    )
+    
+    display_order = models.IntegerField(
+        default=0,
+        verbose_name=_('Display Order')
+    )
+    
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'users_subject'
+        verbose_name = _('Subject')
+        verbose_name_plural = _('Subjects')
+        ordering = ['display_order', 'name']
+    
+    def __str__(self):
+        return self.name
+
+
+class Chapter(models.Model):
+    """
+    Chapter model - Static master data for all chapters
+    """
+    DIFFICULTY_CHOICES = [
+        ('Easy', 'Easy'),
+        ('Medium', 'Medium'),
+        ('Hard', 'Hard'),
+    ]
+    
+    subject = models.ForeignKey(
+        Subject,
+        on_delete=models.CASCADE,
+        related_name='chapters',
+        verbose_name=_('Subject')
+    )
+    
+    name = models.CharField(
+        max_length=100,
+        verbose_name=_('Chapter Name')
+    )
+    
+    display_order = models.IntegerField(
+        default=0,
+        verbose_name=_('Display Order')
+    )
+    
+    difficulty = models.CharField(
+        max_length=20,
+        choices=DIFFICULTY_CHOICES,
+        default='Medium',
+        verbose_name=_('Difficulty')
+    )
+    
+    weightage_percent = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=0,
+        verbose_name=_('Weightage (%)')
+    )
+    
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'users_chapter'
+        verbose_name = _('Chapter')
+        verbose_name_plural = _('Chapters')
+        ordering = ['subject__display_order', 'display_order']
+    
+    def __str__(self):
+        return f"{self.subject.name} - {self.name}"
+
+
+class UserChapterProgress(models.Model):
+    """
+    User Chapter Progress - Tracks each user's progress per chapter
+    """
+    STATUS_CHOICES = [
+        ('Not_Started', 'Not Started'),
+        ('Partial', 'Partial'),
+        ('Completed', 'Completed'),
+    ]
+    
+    user = models.ForeignKey(
+        CustomUser,
+        on_delete=models.CASCADE,
+        related_name='chapter_progress',
+        verbose_name=_('User')
+    )
+    
+    chapter = models.ForeignKey(
+        Chapter,
+        on_delete=models.CASCADE,
+        verbose_name=_('Chapter')
+    )
+    
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='Not_Started',
+        verbose_name=_('Status')
+    )
+    
+    completed_at = models.DateTimeField(
+        blank=True,
+        null=True,
+        verbose_name=_('Completed At')
+    )
+    
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'users_user_chapter_progress'
+        verbose_name = _('User Chapter Progress')
+        verbose_name_plural = _('User Chapter Progress')
+        ordering = ['user', 'chapter__subject__display_order', 'chapter__display_order']
+        unique_together = ['user', 'chapter']
+    
+    def __str__(self):
+        return f"{self.user.email} - {self.chapter.name}: {self.status}"
+    
+    def save(self, *args, **kwargs):
+        """Override save to auto-set completed_at when status changes to Completed"""
+        if self.status == 'Completed' and not self.completed_at:
+            self.completed_at = timezone.now()
+        elif self.status != 'Completed':
+            self.completed_at = None
+        super().save(*args, **kwargs)

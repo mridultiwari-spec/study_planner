@@ -1,15 +1,18 @@
 {% load static %}
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ title }} - MyApp</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
+        rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
     <link rel="stylesheet" href="{% static 'css/profile.css' %}">
 </head>
+
 <body>
     <div class="dashboard-container">
         <aside class="sidebar">
@@ -17,7 +20,7 @@
                 <i class="fas fa-rocket"></i>
                 <span>MyApp</span>
             </div>
-            
+
             <nav class="sidebar-nav">
                 <a href="{% url 'myapp:dashboard' %}" class="nav-item">
                     <i class="fas fa-home"></i>
@@ -27,16 +30,16 @@
                     <i class="fas fa-user"></i>
                     <span>Profile</span>
                 </a>
-                <a href="#" class="nav-item">
-                    <i class="fas fa-cog"></i>
-                    <span>Settings</span>
+                <a href="{% url 'users:progress' %}" class="nav-item">
+                    <i class="fas fa-chart-line"></i>
+                    <span>Progress</span>
                 </a>
                 <a href="{% url 'users:logout' %}" class="nav-item logout">
                     <i class="fas fa-sign-out-alt"></i>
                     <span>Logout</span>
                 </a>
             </nav>
-            
+
             <div class="sidebar-footer">
                 <div class="user-info">
                     <div class="user-avatar">
@@ -49,9 +52,13 @@
                 </div>
             </div>
         </aside>
+
         <main class="main-content">
             <header class="main-header">
-                <h1>My Profile</h1>
+                <div class="header-left">
+                    <h1>My Profile</h1>
+                    <p class="header-subtitle">Manage your personal information and preferences</p>
+                </div>
                 <div class="header-actions">
                     <a href="{% url 'users:profile_edit' %}" class="btn btn-primary">
                         <i class="fas fa-edit"></i>
@@ -59,91 +66,177 @@
                     </a>
                 </div>
             </header>
+
             {% if messages %}
-                <div class="messages">
-                    {% for message in messages %}
-                        <div class="alert alert-{{ message.tags }}">
-                            <i class="fas fa-{% if message.tags == 'success' %}check-circle{% else %}exclamation-circle{% endif %}"></i>
-                            {{ message }}
-                        </div>
-                    {% endfor %}
+            <div class="messages-container">
+                {% for message in messages %}
+                <div class="alert alert-{{ message.tags }}">
+                    <i
+                        class="fas fa-{% if message.tags == 'success' %}check-circle{% elif message.tags == 'error' %}exclamation-circle{% else %}info-circle{% endif %}"></i>
+                    <span>{{ message }}</span>
+                    <button class="alert-close" onclick="this.parentElement.remove()">
+                        <i class="fas fa-times"></i>
+                    </button>
                 </div>
+                {% endfor %}
+            </div>
             {% endif %}
-            <div class="profile-card">
-                <div class="profile-header">
-                    <div class="profile-image">
-                        {% if profile.image %}
-                            <img src="{{ profile.image.url }}" alt="{{ profile.full_name }}">
-                        {% else %}
-                            <div class="profile-avatar">
-                                {{ profile.full_name|first|upper }}
+
+            <div class="profile-layout">
+                <div class="profile-header-card">
+                    <div class="profile-header-background"></div>
+                    <div class="profile-header-content">
+                        <div class="profile-avatar-section">
+                            <div class="profile-avatar-wrapper">
+                                {% if profile.image %}
+                                <img src="{{ profile.image.url }}" alt="{{ profile.full_name }}"
+                                    class="profile-avatar-img">
+                                {% else %}
+                                <div class="profile-avatar-placeholder">
+                                    {{ profile.full_name|first|upper }}
+                                </div>
+                                {% endif %}
+                                <div class="profile-status-badge status-active">
+                                    <span class="status-dot"></span>
+                                    Active
+                                </div>
                             </div>
-                        {% endif %}
-                    </div>
-                    <div class="profile-title">
-                        <h2>{{ profile.full_name }}</h2>
-                        <p class="profile-email">{{ user.email }}</p>
-                        <span class="profile-status status-active">Active</span>
+                        </div>
+                        <div class="profile-info-section">
+                            <h2 class="profile-name">{{ profile.full_name }}</h2>
+                            <p class="profile-email">
+                                <i class="fas fa-envelope"></i>
+                                {{ user.email }}
+                            </p>
+                            <div class="profile-meta">
+                                <div class="meta-item">
+                                    <i class="fas fa-calendar-alt"></i>
+                                    <span>Member since {{ user.date_joined|date:"M d, Y" }}</span>
+                                </div>
+                                <div class="meta-item">
+                                    <i class="fas fa-clock"></i>
+                                    <span>Last login {{ user.last_login|timesince }} ago</span>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
-
-                <div class="profile-body">
-                    <div class="profile-section">
-                        <h3><i class="fas fa-user-circle"></i> Personal Information</h3>
-                        <div class="profile-grid">
-                            <div class="profile-item">
-                                <span class="label">First Name</span>
-                                <span class="value">{{ profile.first_name }}</span>
+                <div class="profile-details-grid">
+                    <div class="detail-card">
+                        <div class="card-header">
+                            <div class="card-title">
+                                <i class="fas fa-user-circle"></i>
+                                <h3>Personal Information</h3>
                             </div>
-                            <div class="profile-item">
-                                <span class="label">Last Name</span>
-                                <span class="value">{{ profile.last_name }}</span>
-                            </div>
-                            <div class="profile-item">
-                                <span class="label">Contact Number</span>
-                                <span class="value">{{ profile.contact_no }}</span>
-                            </div>
-                            <div class="profile-item">
-                                <span class="label">Email</span>
-                                <span class="value">{{ user.email }}</span>
+                            <span class="card-badge badge-complete">Complete</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="info-grid">
+                                <div class="info-item">
+                                    <label class="info-label">First Name</label>
+                                    <p class="info-value">{{ profile.first_name }}</p>
+                                </div>
+                                <div class="info-item">
+                                    <label class="info-label">Last Name</label>
+                                    <p class="info-value">{{ profile.last_name }}</p>
+                                </div>
+                                <div class="info-item">
+                                    <label class="info-label">Contact Number</label>
+                                    <p class="info-value">{{ profile.contact_no|default:"Not provided" }}</p>
+                                </div>
+                                <div class="info-item">
+                                    <label class="info-label">Email Address</label>
+                                    <p class="info-value">{{ user.email }}</p>
+                                </div>
                             </div>
                         </div>
                     </div>
-
-                    <div class="profile-section">
-                        <h3><i class="fas fa-graduation-cap"></i> Academic Information</h3>
-                        <div class="profile-grid">
-                            <div class="profile-item">
-                                <span class="label">Target Examination</span>
-                                <span class="value">{{ profile.get_target_examination_display }}</span>
+                    <div class="detail-card">
+                        <div class="card-header">
+                            <div class="card-title">
+                                <i class="fas fa-graduation-cap"></i>
+                                <h3>Academic Information</h3>
                             </div>
-                            <div class="profile-item">
-                                <span class="label">Academic Status</span>
-                                <span class="value">{{ profile.get_academic_status_display }}</span>
+                            <span class="card-badge badge-complete">Complete</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="info-grid">
+                                <div class="info-item">
+                                    <label class="info-label">Academic Status</label>
+                                    <p class="info-value">
+                                        {% with status=profile.academic_status %}
+                                        {% if status == '11th' %}
+                                        📚 Currently in Class 11th
+                                        {% elif status == '12th' %}
+                                        📚 Currently in Class 12th
+                                        {% elif status == '1st_year_dropper' %}
+                                        🎯 1st Year Dropper
+                                        {% elif status == '2nd_year_dropper' %}
+                                        🎯 2nd Year Dropper
+                                        {% elif status == '3rd_year_dropper' %}
+                                        🎯 3rd Year Dropper
+                                        {% elif status == 'other' %}
+                                        🎯 {{ profile.years_dropped }}th Year Dropper
+                                        {% endif %}
+                                        {% endwith %}
+                                    </p>
+                                </div>
+                                <!-- {% if profile.years_dropped %}
+                                <div class="info-item">
+                                    <label class="info-label">Years Dropped</label>
+                                    <p class="info-value">{{ profile.years_dropped }}</p>
+                                </div>
+                                {% endif %} -->
+                                <div class="info-item">
+                                    <label class="info-label">Target Examination</label>
+                                    <p class="info-value">{{ profile.get_target_examination_display }}</p>
+                                </div>
+                                {% if profile.expected_exam_date %}
+                                <div class="info-item">
+                                    <label class="info-label">Expected Exam Date</label>
+                                    <p class="info-value">{{ profile.expected_exam_date|date:"F d, Y" }}</p>
+                                </div>
+                                {% endif %}
                             </div>
-                            <div class="profile-item">
-                                <span class="label">Coaching Joined</span>
-                                <span class="value">{{ profile.get_coaching_joined_display|default:"Not specified" }}</span>
-                            </div>
-                            {% if profile.expected_exam_date %}
-                            <div class="profile-item">
-                                <span class="label">Expected Exam Date</span>
-                                <span class="value">{{ profile.expected_exam_date|date:"F d, Y" }}</span>
-                            </div>
-                            {% endif %}
                         </div>
                     </div>
-
-                    <div class="profile-section">
-                        <h3><i class="fas fa-clock"></i> Account Information</h3>
-                        <div class="profile-grid">
-                            <div class="profile-item">
-                                <span class="label">Member Since</span>
-                                <span class="value">{{ user.date_joined|date:"F d, Y" }}</span>
+                    <div class="detail-card">
+                        <div class="card-header">
+                            <div class="card-title">
+                                <i class="fas fa-school"></i>
+                                <h3>Coaching Information</h3>
                             </div>
-                            <div class="profile-item">
-                                <span class="label">Last Login</span>
-                                <span class="value">{{ user.last_login|timesince }} ago</span>
+                            <span
+                                class="card-badge {% if profile.has_coaching %}badge-enrolled{% else %}badge-not-enrolled{% endif %}">
+                                {% if profile.has_coaching %}Enrolled{% else %}Not Enrolled{% endif %}
+                            </span>
+                        </div>
+                        <div class="card-body">
+                            <div class="info-grid">
+                                <div class="info-item">
+                                    <label class="info-label">Coaching Status</label>
+                                    <p class="info-value">
+                                        {% if profile.has_coaching %}
+                                        <span class="status-badge status-enrolled">
+                                            <i class="fas fa-check-circle"></i> Enrolled
+                                        </span>
+                                        {% else %}
+                                        <span class="status-badge status-not-enrolled">
+                                            <i class="fas fa-times-circle"></i> Not Enrolled
+                                        </span>
+                                        {% endif %}
+                                    </p>
+                                </div>
+                                {% if profile.has_coaching %}
+                                <div class="info-item">
+                                    <label class="info-label">Coaching Name</label>
+                                    <p class="info-value">{{ profile.get_coaching_name_display }}</p>
+                                </div>
+                                <div class="info-item">
+                                    <label class="info-label">Batch</label>
+                                    <p class="info-value">{{ profile.get_coaching_batch_display }}</p>
+                                </div>
+                                {% endif %}
                             </div>
                         </div>
                     </div>
@@ -153,5 +246,7 @@
     </div>
 
     <script src="{% static 'js/dashboard.js' %}"></script>
+    <script src="{% static 'js/profile.js' %}"></script>
 </body>
+
 </html>

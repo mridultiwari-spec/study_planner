@@ -1,0 +1,198 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title }} - MyApp</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/chapter_selection.css' %}">
+</head>
+
+<body>
+    <div class="setup-container">
+        <div class="progress-container">
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill" style="width: 20%;"></div>
+            </div>
+            <div class="progress-steps">
+                <span class="step active" data-step="1">1</span>
+                <span class="step" data-step="2">2</span>
+                <span class="step" data-step="3">3</span>
+                <span class="step" data-step="4">4</span>
+                <span class="step" data-step="5">5</span>
+            </div>
+        </div>
+
+        <div class="card-container" id="cardContainer">
+
+            <!-- Card 1: Welcome -->
+            <div class="card active" data-card="1">
+                <div class="card-header">
+                    <div class="welcome-icon">
+                        <i class="fas fa-rocket"></i>
+                    </div>
+                    <h1>Complete Your Profile</h1>
+                    <p class="welcome-text">Let's track your progress and see what all chapters you have covered till
+                        now.</p>
+                </div>
+                <div class="card-body welcome-body">
+                    <!-- Instructions will be injected here by JavaScript -->
+                </div>
+                <div class="card-footer">
+                    <button class="btn btn-primary btn-next" onclick="nextStep(1)">
+                        Let's Get Started! <i class="fas fa-arrow-right"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="card" data-card="2">
+                <div class="card-header subject-header">
+                    <div class="subject-info">
+                        <span class="subject-icon">⚛️</span>
+                        <div>
+                            <h2>Physics</h2>
+                            <p class="subject-subtitle">How much Physics have you covered?</p>
+                        </div>
+                    </div>
+                    <button class="btn-skip" onclick="skipSubject(2)">
+                        <i class="fas fa-forward"></i> Skip
+                    </button>
+                </div>
+                <div class="card-body chapter-body">
+                    <div class="chapter-list" id="subject-2-chapters">
+                    </div>
+                    <div class="subject-progress">
+                        <span class="progress-label">Progress</span>
+                        <div class="subject-progress-bar">
+                            <div class="subject-progress-fill" id="subject-2-progress" style="width: 0%;"></div>
+                        </div>
+                        <span class="progress-text" id="subject-2-progress-text">0%</span>
+                    </div>
+                </div>
+                <div class="card-footer">
+                    <button class="btn btn-secondary btn-prev" onclick="prevStep(2)">
+                        <i class="fas fa-arrow-left"></i> Back
+                    </button>
+                    <button class="btn btn-primary btn-next" onclick="nextStep(2)">
+                        Next <i class="fas fa-arrow-right"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="card" data-card="3">
+                <div class="card-header subject-header">
+                    <div class="subject-info">
+                        <span class="subject-icon">🧪</span>
+                        <div>
+                            <h2>Chemistry</h2>
+                            <p class="subject-subtitle">How much Chemistry have you covered?</p>
+                        </div>
+                    </div>
+                    <button class="btn-skip" onclick="skipSubject(3)">
+                        <i class="fas fa-forward"></i> Skip
+                    </button>
+                </div>
+                <div class="card-body chapter-body">
+                    <div class="chapter-list" id="subject-3-chapters">
+                    </div>
+                    <div class="subject-progress">
+                        <span class="progress-label">Progress</span>
+                        <div class="subject-progress-bar">
+                            <div class="subject-progress-fill" id="subject-3-progress" style="width: 0%;"></div>
+                        </div>
+                        <span class="progress-text" id="subject-3-progress-text">0%</span>
+                    </div>
+                </div>
+                <div class="card-footer">
+                    <button class="btn btn-secondary btn-prev" onclick="prevStep(3)">
+                        <i class="fas fa-arrow-left"></i> Back
+                    </button>
+                    <button class="btn btn-primary btn-next" onclick="nextStep(3)">
+                        Next <i class="fas fa-arrow-right"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="card" data-card="4">
+                <div class="card-header subject-header">
+                    <div class="subject-info">
+                        <span class="subject-icon" id="subject-4-icon">📐</span>
+                        <div>
+                            <h2 id="subject-4-name">Mathematics</h2>
+                            <p class="subject-subtitle" id="subject-4-subtitle">How much have you covered?</p>
+                        </div>
+                    </div>
+                    <button class="btn-skip" onclick="skipSubject(4)">
+                        <i class="fas fa-forward"></i> Skip
+                    </button>
+                </div>
+                <div class="card-body chapter-body">
+                    <div class="chapter-list" id="subject-4-chapters">
+                    </div>
+                    <div class="subject-progress">
+                        <span class="progress-label">Progress</span>
+                        <div class="subject-progress-bar">
+                            <div class="subject-progress-fill" id="subject-4-progress" style="width: 0%;"></div>
+                        </div>
+                        <span class="progress-text" id="subject-4-progress-text">0%</span>
+                    </div>
+                </div>
+                <div class="card-footer">
+                    <button class="btn btn-secondary btn-prev" onclick="prevStep(4)">
+                        <i class="fas fa-arrow-left"></i> Back
+                    </button>
+                    <button class="btn btn-primary btn-next" onclick="nextStep(4)">
+                        Next <i class="fas fa-arrow-right"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="card" data-card="5">
+                <div class="card-header completion-header">
+                    <div class="completion-icon">
+                        <i class="fas fa-check-circle"></i>
+                    </div>
+                    <h1>🎉 You're All Set!</h1>
+                    <p class="completion-subtitle">Let's Get Started!</p>
+                </div>
+                <div class="card-body completion-body">
+                    <div class="completion-stats">
+                        <div class="stat-item">
+                            <div class="stat-number" id="total-chapters">0</div>
+                            <div class="stat-label">Total Chapters</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-number" id="completed-chapters">0</div>
+                            <div class="stat-label">Completed</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-number" id="partial-chapters">0</div>
+                            <div class="stat-label">In Progress</div>
+                        </div>
+                    </div>
+                    <div class="completion-message">
+                        <p><i class="fas fa-star"></i> You're on your way to success! Remember, consistency is key.</p>
+                        <p class="motivation">"The secret of getting ahead is getting started."</p>
+                    </div>
+                </div>
+                <div class="card-footer">
+                    <button class="btn btn-secondary btn-prev" onclick="prevStep(5)">
+                        <i class="fas fa-arrow-left"></i> Back
+                    </button>
+                    <button class="btn btn-primary btn-complete" onclick="completeSetup()">
+                        <i class="fas fa-rocket"></i> Go to Dashboard
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <input type="hidden" id="csrfToken" value="{{ csrf_token }}">
+    <input type="hidden" id="subjectData" value='{{ subjects }}'>
+
+    <script src="{% static 'js/chapter_selection.js' %}"></script>
+</body>
+
+</html>

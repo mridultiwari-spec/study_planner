@@ -1,3 +1,7 @@
+/* ============================================================
+   DASHBOARD STYLES
+   ============================================================ */
+
 :root {
     --primary: #6C63FF;
     --primary-dark: #5A52D5;
@@ -5,6 +9,7 @@
     --secondary: #FF6584;
     --dark: #1A1A2E;
     --dark-light: #2D2D44;
+    --dark-card: #1A1A30;
     --gray: #6B6B8A;
     --gray-light: #E8E8F0;
     --white: #FFFFFF;
@@ -15,6 +20,7 @@
     --gradient: linear-gradient(135deg, #6C63FF 0%, #FF6584 100%);
     --shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
     --radius: 12px;
+    --radius-sm: 8px;
     --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -82,6 +88,13 @@ body {
     text-decoration: none;
     transition: var(--transition);
     font-weight: 500;
+    background: none;
+    border: none;
+    width: 100%;
+    text-align: left;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: inherit;
 }
 
 .nav-item:hover {
@@ -275,6 +288,7 @@ body {
     transition: var(--transition);
     border: none;
     cursor: pointer;
+    font-family: 'Inter', sans-serif;
 }
 
 .btn-primary {
@@ -295,6 +309,105 @@ body {
 
 .btn-secondary:hover {
     background: rgba(255, 255, 255, 0.1);
+}
+
+/* ============================================================
+   LOGOUT CONFIRMATION MODAL
+   ============================================================ */
+.modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(5px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+    animation: fadeIn 0.3s ease;
+}
+
+.modal-overlay.active {
+    display: flex;
+}
+
+.modal-box {
+    background: var(--dark-card);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: var(--radius);
+    padding: 2rem 2.5rem;
+    max-width: 420px;
+    width: 90%;
+    box-shadow: var(--shadow);
+    animation: scaleIn 0.3s ease;
+}
+
+.modal-icon {
+    text-align: center;
+    font-size: 3rem;
+    margin-bottom: 0.5rem;
+}
+
+.modal-title {
+    text-align: center;
+    font-size: 1.3rem;
+    font-weight: 700;
+    margin-bottom: 0.5rem;
+    color: var(--white);
+}
+
+.modal-message {
+    text-align: center;
+    color: var(--gray);
+    font-size: 0.95rem;
+    line-height: 1.5;
+    margin-bottom: 1.5rem;
+}
+
+.modal-actions {
+    display: flex;
+    gap: 0.75rem;
+    justify-content: center;
+}
+
+.modal-actions .btn {
+    min-width: 100px;
+    justify-content: center;
+}
+
+.btn-danger {
+    background: rgba(255, 107, 107, 0.2);
+    color: var(--error);
+    border: 1px solid rgba(255, 107, 107, 0.2);
+}
+
+.btn-danger:hover {
+    background: rgba(255, 107, 107, 0.3);
+}
+
+/* ============================================================
+   ANIMATIONS
+   ============================================================ */
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes scaleIn {
+    from {
+        opacity: 0;
+        transform: scale(0.9);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
 }
 
 /* ============================================================
@@ -349,6 +462,20 @@ body {
     .stats-grid {
         grid-template-columns: 1fr;
     }
+    
+    .modal-box {
+        padding: 1.5rem;
+        max-width: 340px;
+    }
+    
+    .modal-title {
+        font-size: 1.1rem;
+    }
+    
+    .modal-actions .btn {
+        min-width: 80px;
+        font-size: 0.85rem;
+    }
 }
 
 @media (max-width: 480px) {
@@ -366,5 +493,18 @@ body {
     .btn {
         width: 100%;
         justify-content: center;
+    }
+    
+    .modal-box {
+        padding: 1.25rem;
+        max-width: 300px;
+    }
+    
+    .modal-actions {
+        flex-direction: column;
+    }
+    
+    .modal-actions .btn {
+        width: 100%;
     }
 }

@@ -1,7 +1,8 @@
 from django.urls import path
 from django.contrib.auth import views as auth_views
 from .views import RegisterView
-from .views import RegisterView, CustomLoginView, custom_logout, profile_view, profile_edit_view
+from .views import (RegisterView, CustomLoginView, custom_logout, profile_view, 
+profile_edit_view, complete_profile_setup, chapter_selection, save_all_chapters, progress_view,)
 
 app_name = 'users'
 
@@ -11,4 +12,8 @@ urlpatterns = [
     path('logout/', custom_logout, name='logout'),
     path('profile/', profile_view, name='profile'),
     path('profile/edit/', profile_edit_view, name='profile_edit'),
+    path('profile/setup/complete/', complete_profile_setup, name='complete_profile_setup'),
+    path('chapters/', chapter_selection, name='chapter_selection'),
+    path('chapter/save-all/', save_all_chapters, name='save_all_chapters'),
+    path('progress/', progress_view, name='progress'),
 ]

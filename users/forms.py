@@ -142,8 +142,18 @@ class CustomUserCreationForm(UserCreationForm):
 
 class UserProfileForm(forms.ModelForm):
     """
-    User Profile Form with all profile fields
+    User Profile Form with all profile fields for multi-step setup
     """
+    
+    ACADEMIC_STATUS_CHOICES = [
+        ('11th', '11th'),
+        ('12th', '12th'),
+        ('1st_year_dropper', '1st Year Dropper'),
+        ('2nd_year_dropper', '2nd Year Dropper'),
+        ('3rd_year_dropper', '3rd Year Dropper'),
+        ('other', 'Other'),
+    ]
+    
     TARGET_EXAM_CHOICES = [
         ('jee_2027', 'JEE 2027'),
         ('jee_2028', 'JEE 2028'),
@@ -151,27 +161,27 @@ class UserProfileForm(forms.ModelForm):
         ('neet_2029', 'NEET 2029'),
         ('other', 'Other'),
     ]
-    ACADEMIC_STATUS_CHOICES = [
-        ('11th', '11th'),
-        ('12th', '12th'),
-        ('1st_year_dropper', '1st Year Dropper'),
-        ('2nd_year_dropper', '2nd Year Dropper'),
-        ('other', 'Other'),
-    ]
+    
     COACHING_CHOICES = [
         ('physicswallah', 'PhysicsWallah'),
+        ('resonance', 'Resonance'),
         ('allen', 'Allen'),
         ('akash', 'Akash'),
-        ('resonance', 'Resonance'),
         ('unacademy', 'Unacademy'),
-        ('other', 'Other'),
     ]
+    
+    BATCH_CHOICES = [
+        ('morning', 'Morning Batch'),
+        ('evening', 'Evening Batch'),
+    ]
+    
     first_name = forms.CharField(
         required=True,
         max_length=50,
         widget=forms.TextInput(attrs={
             'class': 'form-input',
-            'placeholder': 'Enter your first name'
+            'placeholder': 'Enter your first name',
+            'id': 'first_name'
         }),
         error_messages={
             'required': 'First name is required'
@@ -183,7 +193,8 @@ class UserProfileForm(forms.ModelForm):
         max_length=50,
         widget=forms.TextInput(attrs={
             'class': 'form-input',
-            'placeholder': 'Enter your last name'
+            'placeholder': 'Enter your last name',
+            'id': 'last_name'
         }),
         error_messages={
             'required': 'Last name is required'
@@ -198,50 +209,15 @@ class UserProfileForm(forms.ModelForm):
             'placeholder': 'Enter your contact number',
             'type': 'tel',
             'maxlength': '10',
-            'pattern': '[0-9]{10}'
+            'pattern': '[0-9]{10}',
+            'id': 'contact_no'
         }),
         error_messages={
             'required': 'Contact number is required',
             'max_length': 'Contact number is too long. Please add correct contact number'
         }
     )
-    target_examination = forms.ChoiceField(
-        required=True,
-        choices=TARGET_EXAM_CHOICES,
-        widget=forms.Select(attrs={
-            'class': 'form-input form-select'
-        }),
-        error_messages={
-            'required': 'Please select your target examination'
-        }
-    )
     
-    academic_status = forms.ChoiceField(
-        required=True,
-        choices=ACADEMIC_STATUS_CHOICES,
-        widget=forms.Select(attrs={
-            'class': 'form-input form-select'
-        }),
-        error_messages={
-            'required': 'Please select your academic status'
-        }
-    )
-    coaching_joined = forms.ChoiceField(
-        required=False,
-        choices=COACHING_CHOICES,
-        widget=forms.Select(attrs={
-            'class': 'form-input form-select'
-        })
-    )
-    
-    expected_exam_date = forms.DateField(
-        required=False,
-        widget=forms.DateInput(attrs={
-            'class': 'form-input',
-            'type': 'date',
-            'min': timezone.now().date().isoformat(),
-        })
-    )
     image = forms.ImageField(
         required=False,
         widget=forms.FileInput(attrs={
@@ -250,6 +226,93 @@ class UserProfileForm(forms.ModelForm):
             'id': 'profile-image-input'
         })
     )
+
+    academic_status = forms.ChoiceField(
+        required=True,
+        choices=ACADEMIC_STATUS_CHOICES,
+        widget=forms.Select(attrs={
+            'class': 'form-input form-select',
+            'id': 'academic_status'
+        }),
+        error_messages={
+            'required': 'Please select your academic status'
+        }
+    )
+    
+    years_dropped = forms.CharField(
+        required=False,
+        max_length=10,
+        widget=forms.TextInput(attrs={
+            'class': 'form-input',
+            'placeholder': 'Enter number of years dropped',
+            'id': 'years_dropped'
+        })
+    )
+    
+    target_examination = forms.ChoiceField(
+        required=True,
+        choices=TARGET_EXAM_CHOICES,
+        widget=forms.Select(attrs={
+            'class': 'form-input form-select',
+            'id': 'target_examination'
+        }),
+        error_messages={
+            'required': 'Please select your target examination'
+        }
+    )
+    
+    expected_exam_date = forms.DateField(
+        required=False,
+        widget=forms.DateInput(attrs={
+            'class': 'form-input',
+            'type': 'date',
+            'min': timezone.now().date().isoformat(),
+            'id': 'expected_exam_date'
+        }),
+        input_formats=['%Y-%m-%d']
+    )
+    
+    
+    has_coaching = forms.ChoiceField(
+        required=False,
+        choices=[('yes', 'Yes'), ('no', 'No')],
+        widget=forms.RadioSelect(attrs={
+            'class': 'coaching-radio',
+            'id': 'has_coaching'
+        }),
+        initial='no'
+    )
+    
+    coaching_name = forms.ChoiceField(
+        required=False,
+        choices=COACHING_CHOICES,
+        widget=forms.Select(attrs={
+            'class': 'form-input form-select',
+            'id': 'coaching_name'
+        })
+    )
+    
+    coaching_batch = forms.ChoiceField(
+        required=False,
+        choices=BATCH_CHOICES,
+        widget=forms.Select(attrs={
+            'class': 'form-input form-select',
+            'id': 'coaching_batch'
+        })
+    )
+    
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        
+        if self.instance and self.instance.pk:
+            if self.instance.has_coaching:
+                self.fields['has_coaching'].initial = 'yes'
+            else:
+                self.fields['has_coaching'].initial = 'no'
+            
+            if self.instance.expected_exam_date:
+                self.initial['expected_exam_date'] = self.instance.expected_exam_date.strftime('%Y-%m-%d')
+                self.fields['expected_exam_date'].widget.attrs['value'] = self.instance.expected_exam_date.strftime('%Y-%m-%d')
     
     class Meta:
         model = UserProfile
@@ -257,23 +320,69 @@ class UserProfileForm(forms.ModelForm):
             'first_name',
             'last_name',
             'contact_no',
-            'target_examination',
+            'image',
             'academic_status',
-            'coaching_joined',
+            'years_dropped',
+            'target_examination',
             'expected_exam_date',
-            'image'
+            'has_coaching',
+            'coaching_name',
+            'coaching_batch',
         ]
     
     def clean_contact_no(self):
         """Validate contact number format - exactly 10 digits"""
         contact_no = self.cleaned_data.get('contact_no')
-        cleaned = re.sub(r'[\s\-\(\)]', '', contact_no)
-        if not cleaned.isdigit():
-            raise ValidationError('Contact number should contain only digits.')
-        if len(cleaned) != 10:
-            raise ValidationError('Contact number must be exactly 10 digits.')
         
-        return cleaned
+        if contact_no:
+            cleaned = re.sub(r'[\s\-\(\)]', '', contact_no)
+            
+            if not cleaned.isdigit():
+                raise ValidationError('Contact number should contain only digits.')
+            
+            if len(cleaned) != 10:
+                raise ValidationError('Contact number must be exactly 10 digits.')
+            
+            return cleaned
+        
+        return contact_no
+    
+    def clean_years_dropped(self):
+        """Validate years dropped if academic status is 'other'"""
+        academic_status = self.cleaned_data.get('academic_status')
+        years_dropped = self.cleaned_data.get('years_dropped')
+        
+        if academic_status == 'other' and not years_dropped:
+            raise ValidationError('Please enter the number of years dropped.')
+        
+        if years_dropped:
+            if not years_dropped.isdigit():
+                raise ValidationError('Years dropped must be a number.')
+            
+            if int(years_dropped) < 1 or int(years_dropped) > 5:
+                raise ValidationError('Years dropped must be between 1 and 5.')
+        
+        return years_dropped
+    
+    def clean_coaching_name(self):
+        """Validate coaching name if has_coaching is 'yes'"""
+        has_coaching = self.cleaned_data.get('has_coaching')
+        coaching_name = self.cleaned_data.get('coaching_name')
+        
+        if has_coaching == 'yes' and not coaching_name:
+            raise ValidationError('Please select your coaching name.')
+        
+        return coaching_name
+    
+    def clean_coaching_batch(self):
+        """Validate coaching batch if has_coaching is 'yes'"""
+        has_coaching = self.cleaned_data.get('has_coaching')
+        coaching_batch = self.cleaned_data.get('coaching_batch')
+        
+        if has_coaching == 'yes' and not coaching_batch:
+            raise ValidationError('Please select your coaching batch.')
+        
+        return coaching_batch
     
     def clean_expected_exam_date(self):
         """Validate expected exam date is in the future"""
@@ -285,10 +394,39 @@ class UserProfileForm(forms.ModelForm):
         
         return exam_date
     
+    def clean(self):
+        """Additional cross-field validation"""
+        cleaned_data = super().clean()
+        
+        academic_status = cleaned_data.get('academic_status')
+        years_dropped = cleaned_data.get('years_dropped')
+        
+        if academic_status == 'other' and not years_dropped:
+            self.add_error('years_dropped', 'Please enter the number of years dropped.')
+        
+        has_coaching = cleaned_data.get('has_coaching')
+        coaching_name = cleaned_data.get('coaching_name')
+        coaching_batch = cleaned_data.get('coaching_batch')
+        
+        if has_coaching == 'yes':
+            if not coaching_name:
+                self.add_error('coaching_name', 'Please select your coaching name.')
+            if not coaching_batch:
+                self.add_error('coaching_batch', 'Please select your coaching batch.')
+        
+        return cleaned_data
+    
     def save(self, commit=True):
         """Save the profile"""
         profile = super().save(commit=False)
         
+        has_coaching_value = self.cleaned_data.get('has_coaching')
+        if has_coaching_value:
+            profile.has_coaching = has_coaching_value == 'yes'
+        else:
+            profile.has_coaching = False
+        
         if commit:
             profile.save()
+        
         return profile

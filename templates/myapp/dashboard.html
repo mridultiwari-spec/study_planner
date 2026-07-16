@@ -7,7 +7,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard - MyApp</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
+        rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
 </head>
 
@@ -24,24 +25,35 @@
                     <i class="fas fa-home"></i>
                     <span>Dashboard</span>
                 </a>
+
                 <a href="{% url 'users:profile' %}" class="nav-item">
                     <i class="fas fa-user"></i>
                     <span>Profile</span>
                 </a>
-                <a href="#" class="nav-item">
-                    <i class="fas fa-cog"></i>
-                    <span>Settings</span>
+                <a href="{% url 'users:progress' %}" class="nav-item">
+                    <i class="fas fa-chart-line"></i>
+                    <span>Progress</span>
                 </a>
                 <form method="POST" action="{% url 'users:logout' %}" style="display: inline; margin: 0; padding: 0;">
                     {% csrf_token %}
-                    <button type="submit" class="nav-item logout"
+                    <button type="button" class="nav-item logout" onclick="showLogoutModal()"
                         style="background: none; border: none; width: 100%; text-align: left; cursor: pointer; font-family: inherit; font-size: inherit; display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem; border-radius: 8px; color: #FF6B6B;">
                         <i class="fas fa-sign-out-alt"></i>
                         <span>Logout</span>
                     </button>
                 </form>
             </nav>
-
+            <div class="modal-overlay" id="logoutModal" style="display: none;">
+                <div class="modal-box">
+                    <div class="modal-title">Logout Confirmation</div>
+                    <div class="modal-message">Are you sure you want to logout? You'll need to login again to access
+                        your dashboard.</div>
+                    <div class="modal-actions">
+                        <button class="btn btn-secondary" onclick="closeLogoutModal()">Cancel</button>
+                        <button class="btn btn-danger" onclick="confirmLogout()">Logout</button>
+                    </div>
+                </div>
+            </div>
             <div class="sidebar-footer">
                 <div class="user-info">
                     <div class="user-avatar">

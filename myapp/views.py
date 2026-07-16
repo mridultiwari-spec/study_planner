@@ -13,7 +13,6 @@ class LandingView(TemplateView):
     
     def dispatch(self, request, *args, **kwargs):
         if request.user.is_authenticated:
-            # Check if user has a profile
             try:
                 profile = request.user.profile
                 return redirect('myapp:dashboard')
@@ -30,7 +29,6 @@ class DashboardView(TemplateView):
     template_name = 'myapp/dashboard.html'
     
     def dispatch(self, request, *args, **kwargs):
-        # Check if user has a profile before showing dashboard
         try:
             profile = request.user.profile
         except UserProfile.DoesNotExist:
@@ -40,8 +38,6 @@ class DashboardView(TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         user = self.request.user
-        
-        # Get user's profile data
         try:
             profile = user.profile
             context['profile'] = profile

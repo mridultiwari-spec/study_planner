@@ -1,0 +1,202 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title }} - MyApp</title>
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/profile_setup.css' %}">
+</head>
+<body>
+    <div class="setup-container">
+        <div class="progress-container">
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill" style="width: 25%;"></div>
+            </div>
+            <div class="progress-steps">
+                <span class="step active" data-step="1">1</span>
+                <span class="step" data-step="2">2</span>
+                <span class="step" data-step="3">3</span>
+                <span class="step" data-step="4">4</span>
+            </div>
+        </div>
+        <div class="card-container" id="cardContainer">
+            <div class="card active" data-card="1">
+                <div class="card-header">
+                    <h2><i class="fas fa-user-circle"></i> Personal Information</h2>
+                    <p>Tell us about yourself</p>
+                </div>
+                <div class="card-body">
+                    <div class="form-section">
+                        <div class="image-upload-section">
+                            <div class="image-preview-container">
+                                <div class="image-preview" id="imagePreview">
+                                    {% if form.instance.image %}
+                                    <img src="{{ form.instance.image.url }}" alt="Profile Image" id="previewImage">
+                                    {% else %}
+                                    <div class="image-placeholder">
+                                        <i class="fas fa-user-circle"></i>
+                                        <span>Upload Photo</span>
+                                    </div>
+                                    {% endif %}
+                                    <button type="button" class="clear-image-btn" id="clearImageBtn" style="display: none;" title="Remove image">
+                                        <i class="fas fa-times"></i>
+                                    </button>
+                                </div>
+                                <input type="file" id="profileImage" name="image" accept="image/*" class="form-input-file">
+                                <label for="profileImage" class="btn btn-secondary btn-small">
+                                    <i class="fas fa-camera"></i> Choose Photo
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label><i class="fas fa-user"></i> First Name</label>
+                            <input type="text" class="form-input" id="firstName" placeholder="Enter your first name" value="{{ form.first_name.value|default:'' }}">
+                        </div>
+                        <div class="form-group">
+                            <label><i class="fas fa-user"></i> Last Name</label>
+                            <input type="text" class="form-input" id="lastName" placeholder="Enter your last name" value="{{ form.last_name.value|default:'' }}">
+                        </div>
+                        <div class="form-group">
+                            <label><i class="fas fa-envelope"></i> Email</label>
+                            <input type="email" class="form-input" id="email" value="{{ user.email }}" readonly>
+                        </div>
+                        <div class="form-group">
+                            <label><i class="fas fa-phone"></i> Contact Number</label>
+                            <input type="tel" class="form-input" id="contactNo" placeholder="Enter your contact number" maxlength="10" value="{{ form.contact_no.value|default:'' }}">
+                        </div>
+                    </div>
+                </div>
+                <div class="card-footer">
+                    <button class="btn btn-primary btn-next" onclick="nextStep(1)">
+                        Next <i class="fas fa-arrow-right"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="card" data-card="2">
+                <div class="card-header">
+                    <h2><i class="fas fa-graduation-cap"></i> Academic Status</h2>
+                    <p>Tell us about your current academic level</p>
+                </div>
+                <div class="card-body">
+                    <div class="form-group">
+                        <label><i class="fas fa-book"></i> Academic Status</label>
+                        <select class="form-input form-select" id="academicStatus">
+                            <option value="11th" {% if profile.academic_status == '11th' %}selected{% endif %}>11th</option>
+                            <option value="12th" {% if profile.academic_status == '12th' %}selected{% endif %}>12th</option>
+                            <option value="1st_year_dropper" {% if profile.academic_status == '1st_year_dropper' %}selected{% endif %}>1st Year Dropper</option>
+                            <option value="2nd_year_dropper" {% if profile.academic_status == '2nd_year_dropper' %}selected{% endif %}>2nd Year Dropper</option>
+                            <option value="3rd_year_dropper" {% if profile.academic_status == '3rd_year_dropper' %}selected{% endif %}>3rd Year Dropper</option>
+                            <option value="other" {% if profile.academic_status == 'other' %}selected{% endif %}>Other</option>
+                        </select>
+                    </div>
+                    <div class="form-group" id="yearsDroppedGroup" style="display: none;">
+                        <label><i class="fas fa-clock"></i> Years Dropped</label>
+                        <input type="text" class="form-input" id="yearsDropped" placeholder="Enter number of years dropped" value="{{ profile.years_dropped|default:'' }}">
+                    </div>
+                    <div class="form-group">
+                        <label><i class="fas fa-bullseye"></i> Target Examination</label>
+                        <select class="form-input form-select" id="targetExam">
+                            <option value="jee_2027" {% if profile.target_examination == 'jee_2027' %}selected{% endif %}>JEE 2027</option>
+                            <option value="jee_2028" {% if profile.target_examination == 'jee_2028' %}selected{% endif %}>JEE 2028</option>
+                            <option value="neet_2027" {% if profile.target_examination == 'neet_2027' %}selected{% endif %}>NEET 2027</option>
+                            <option value="neet_2028" {% if profile.target_examination == 'neet_2028' %}selected{% endif %}>NEET 2028</option>
+                            <option value="other" {% if profile.target_examination == 'other' %}selected{% endif %}>Other</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label><i class="fas fa-calendar"></i> Expected Exam Date</label>
+                        <input type="date" class="form-input" id="examDate" value="{{ form.expected_exam_date.value|default:'' }}" min="{% now 'Y-m-d' %}">
+                    </div>
+                </div>
+                <div class="card-footer">
+                    <button class="btn btn-secondary btn-prev" onclick="prevStep(2)">
+                        <i class="fas fa-arrow-left"></i> Previous
+                    </button>
+                    <button class="btn btn-primary btn-next" onclick="nextStep(2)">
+                        Next <i class="fas fa-arrow-right"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="card" data-card="3">
+                <div class="card-header">
+                    <h2><i class="fas fa-school"></i> Coaching Information</h2>
+                    <p>Tell us about your coaching</p>
+                </div>
+                <div class="card-body">
+                    <div class="form-group">
+                        <label><i class="fas fa-question-circle"></i> Have you joined any coaching?</label>
+                        <div class="coaching-radio-group">
+                            <label class="radio-label">
+                                <input type="radio" name="hasCoaching" value="yes" id="coachingYes" {% if profile.has_coaching %}checked{% endif %}> Yes
+                            </label>
+                            <label class="radio-label">
+                                <input type="radio" name="hasCoaching" value="no" id="coachingNo" {% if not profile.has_coaching %}checked{% endif %}> No
+                            </label>
+                        </div>
+                    </div>
+                    <div id="coachingDetails" style="{% if profile.has_coaching %}display: block;{% else %}display: none;{% endif %}">
+                        <div class="form-group">
+                            <label><i class="fas fa-university"></i> Coaching Name</label>
+                            <select class="form-input form-select" id="coachingName">
+                                <option value="physicswallah" {% if profile.coaching_name == 'physicswallah' %}selected{% endif %}>PhysicsWallah</option>
+                                <option value="resonance" {% if profile.coaching_name == 'resonance' %}selected{% endif %}>Resonance</option>
+                                <option value="allen" {% if profile.coaching_name == 'allen' %}selected{% endif %}>Allen</option>
+                                <option value="akash" {% if profile.coaching_name == 'akash' %}selected{% endif %}>Akash</option>
+                                <option value="unacademy" {% if profile.coaching_name == 'unacademy' %}selected{% endif %}>Unacademy</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label><i class="fas fa-clock"></i> Batch</label>
+                            <select class="form-input form-select" id="coachingBatch">
+                                <option value="morning" {% if profile.coaching_batch == 'morning' %}selected{% endif %}>Morning Batch</option>
+                                <option value="evening" {% if profile.coaching_batch == 'evening' %}selected{% endif %}>Evening Batch</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-footer">
+                    <button class="btn btn-secondary btn-prev" onclick="prevStep(3)">
+                        <i class="fas fa-arrow-left"></i> Previous
+                    </button>
+                    <button class="btn btn-primary btn-next" onclick="nextStep(3)">
+                        Next <i class="fas fa-arrow-right"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="card" data-card="4">
+                <div class="card-header">
+                    <h2><i class="fas fa-check-circle"></i> Profile Complete!</h2>
+                    <p>Welcome to MyApp 🎉</p>
+                </div>
+                <div class="card-body">
+                    <div class="completion-content">
+                        <div class="completion-icon">
+                            <i class="fas fa-rocket"></i>
+                        </div>
+                        <h3>Your profile is ready!</h3>
+                        <div class="completion-summary" id="profileSummary">
+                        </div>
+                        <button class="btn btn-primary btn-complete" onclick="completeProfile()">
+                            <i class="fas fa-check"></i> Complete Profile
+                        </button>
+                    </div>
+                </div>
+                <div class="card-footer">
+                    <button class="btn btn-secondary btn-prev" onclick="prevStep(4)">
+                        <i class="fas fa-arrow-left"></i> Previous
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <input type="hidden" id="csrfToken" value="{{ csrf_token }}">
+    <script src="{% static 'js/profile_setup.js' %}"></script>
+</body>
+</html>

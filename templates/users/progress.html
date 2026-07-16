@@ -1,0 +1,420 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title }} - MyApp</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/progress.css' %}">
+</head>
+<body>
+    <div class="dashboard-container">
+        <aside class="sidebar">
+            <div class="sidebar-brand">
+                <i class="fas fa-rocket"></i>
+                <span>MyApp</span>
+            </div>
+            <nav class="sidebar-nav">
+                <a href="{% url 'myapp:dashboard' %}" class="nav-item">
+                    <i class="fas fa-home"></i>
+                    <span>Dashboard</span>
+                </a>
+                <a href="{% url 'users:profile' %}" class="nav-item">
+                    <i class="fas fa-user"></i>
+                    <span>Profile</span>
+                </a>
+                <a href="{% url 'users:progress' %}" class="nav-item active">
+                    <i class="fas fa-chart-line"></i>
+                    <span>Progress</span>
+                </a>
+                <!-- <a href="#" class="nav-item">
+                    <i class="fas fa-cog"></i>
+                    <span>Settings</span>
+                </a> -->
+                <button type="button" class="nav-item logout" onclick="showLogoutModal()">
+                    <i class="fas fa-sign-out-alt"></i>
+                    <span>Logout</span>
+                </button>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="user-info">
+                    <div class="user-avatar">{{ display_name|first|upper }}</div>
+                    <div class="user-details">
+                        <span class="user-name">{{ display_name }}</span>
+                        <span class="user-role">User</span>
+                    </div>
+                </div>
+            </div>
+        </aside>
+        <main class="main-content">
+            <header class="main-header">
+                <div>
+                    <h1><span class="header-icon">📊</span>Progress Dashboard</h1>
+                    <p class="header-subtitle">Track your study journey</p>
+                </div>
+                <div class="header-actions">
+                    <span class="date">{{ today|date:"l, F j, Y" }}</span>
+                </div>
+            </header>
+
+            <div class="profile-grid-container">
+                <div class="top-row">
+                    <div class="speedometer-card">
+                        <div class="speedometer-info">
+                            <span class="progress-label">Overall Progress</span>
+                        </div>
+                        <div class="speedometer-gauge" id="speedoGauge" data-progress="{{ overall_progress }}">
+                            <svg viewBox="0 0 200 190">
+                                <defs>
+                                    <linearGradient id="gaugeGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                                        <stop offset="0%" style="stop-color:#6C63FF" />
+                                        <stop offset="100%" style="stop-color:#FF6584" />
+                                    </linearGradient>
+                                </defs>
+                            </svg>
+                            <div class="gauge-readout">
+                                <div class="gauge-percentage">{{ overall_progress }}%</div>
+                                <div class="gauge-label">Complete</div>
+                            </div>
+                        </div>
+                        <div class="speedometer-info">
+                            <div class="chapters-info">
+                                <span><span class="dot-completed">●</span> {{ completed_chapters }} completed</span>
+                                <span><span class="dot-remaining">●</span> {{ total_chapters|add:completed_chapters }} remaining</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="stats-cards">
+                        <div class="stat-card">
+                            <div class="stat-icon" style="background: rgba(255, 101, 132, 0.1); color: #FF6584;">
+                                <i class="fas fa-fire"></i>
+                            </div>
+                            <div class="stat-info">
+                                <h3>Streak</h3>
+                                <p>{{ streak }}</p>
+                                <small>days</small>
+                            </div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-icon" style="background: rgba(255, 169, 77, 0.1); color: #FFA94D;">
+                                <i class="fas fa-clock"></i>
+                            </div>
+                            <div class="stat-info">
+                                <h3>Backlogs</h3>
+                                <p>{{ backlog_count }}</p>
+                                <small>chapters</small>
+                            </div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-icon" style="background: rgba(76, 175, 80, 0.1); color: #4CAF50;">
+                                <i class="fas fa-calendar-alt"></i>
+                            </div>
+                            <div class="stat-info">
+                                <h3>Days Left</h3>
+                                <p>{{ days_remaining }}</p>
+                                <small>until exam</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="middle-row">
+                    {% for subject in subject_progress %}
+                    <div class="subject-card">
+                        <div class="subject-header">
+                            <span class="subject-icon">{{ subject.icon }}</span>
+                            <span class="subject-name">{{ subject.name }}</span>
+                            <span class="subject-percent">{{ subject.progress }}%</span>
+                        </div>
+                        <div class="subject-bar">
+                            <div class="subject-fill" data-fill="{{ subject.progress }}"></div>
+                        </div>
+                        <div class="subject-details">{{ subject.completed }}/{{ subject.total }} chapters</div>
+                    </div>
+                    {% endfor %}
+                </div>
+                <div class="bottom-row">
+                    <div class="backlog-section">
+                        <div class="section-header">
+                            <h3><i class="fas fa-clock"></i> Backlogs</h3>
+                            <span class="badge">{{ backlog_count }}</span>
+                        </div>
+                        <div class="backlog-list">
+                            {% if backlogs %}
+                                {% for item in backlogs %}
+                                <div class="backlog-item">
+                                    <div>
+                                        <div class="backlog-chapter">{{ item.chapter.name }}</div>
+                                        <div class="backlog-subject">{{ item.subject.name }}</div>
+                                    </div>
+                                    <div class="backlog-status">{{ item.subject_progress }}%</div>
+                                </div>
+                                {% endfor %}
+                            {% else %}
+                                <div class="empty-state">
+                                    <i class="fas fa-check-circle"></i>
+                                    <p>No backlogs! 🎉</p>
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <!-- Calendar Section - GitHub Style -->
+                    <div class="calendar-section">
+                        <div class="section-header">
+                            <h3><i class="fas fa-calendar-alt"></i> Activity</h3>
+                            <div class="month-nav">
+                                <button onclick="prevMonth()"><i class="fas fa-chevron-left"></i></button>
+                                <span>{{ month_name }} {{ year }}</span>
+                                <button onclick="nextMonth()"><i class="fas fa-chevron-right"></i></button>
+                            </div>
+                        </div>
+                        <div class="calendar-grid-wrapper">
+                            <div class="calendar-weekdays">
+                                <span>Sun</span><span>Mon</span><span>Tue</span>
+                                <span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+                            </div>
+                            <div class="calendar-grid">
+                                {% for week in calendar_data %}
+                                <div class="calendar-week">
+                                    {% for day in week %}
+                                        {% if day.day %}
+                                            <div class="calendar-day {{ day.css_class }}" title="{{ day.date|date:'M d, Y' }}">
+                                                {{ day.day }}
+                                            </div>
+                                        {% else %}
+                                            <div class="calendar-day empty"></div>
+                                        {% endif %}
+                                    {% endfor %}
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        <div class="calendar-legend">
+                            <span><span class="legend-dot level-0"></span> No activity</span>
+                            <span><span class="legend-dot level-1"></span> Low</span>
+                            <span><span class="legend-dot level-2"></span> Medium</span>
+                            <span><span class="legend-dot level-3"></span> High</span>
+                            <span><span class="legend-dot level-4"></span> Very High</span>
+                            <span class="legend-label">| {{ today|date:"M d, Y" }}</span>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+    </div>
+    <div class="modal-overlay" id="logoutModal">
+        <div class="modal-box">
+            <div class="modal-icon"></div>
+            <div class="modal-title">Logout Confirmation</div>
+            <div class="modal-message">Are you sure you want to logout?</div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" onclick="closeLogoutModal()">Cancel</button>
+                <button class="btn btn-danger" onclick="confirmLogout()">Logout</button>
+            </div>
+        </div>
+    </div>
+    <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+
+    <script>
+        function showLogoutModal() {
+            document.getElementById('logoutModal').style.display = 'flex';
+        }
+        function closeLogoutModal() {
+            document.getElementById('logoutModal').style.display = 'none';
+        }
+        function confirmLogout() {
+            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '/logout/';
+            const csrfInput = document.createElement('input');
+            csrfInput.type = 'hidden';
+            csrfInput.name = 'csrfmiddlewaretoken';
+            csrfInput.value = csrfToken;
+            form.appendChild(csrfInput);
+            document.body.appendChild(form);
+            form.submit();
+        }
+        document.getElementById('logoutModal').addEventListener('click', function(e) {
+            if (e.target === this) closeLogoutModal();
+        });
+        function prevMonth() {
+            showToast('📅 Previous month - coming soon with AI plans!', 'info');
+        }
+        function nextMonth() {
+            showToast('📅 Next month - coming soon with AI plans!', 'info');
+        }
+        function showToast(message, type) {
+            const existingToast = document.querySelector('.toast-notification');
+            if (existingToast) existingToast.remove();
+
+            const toast = document.createElement('div');
+            toast.className = 'toast-notification';
+            toast.style.cssText = `
+                position: fixed;
+                bottom: 2rem;
+                left: 50%;
+                transform: translateX(-50%);
+                background: rgba(108, 99, 255, 0.9);
+                color: white;
+                padding: 0.75rem 1.5rem;
+                border-radius: 8px;
+                font-size: 0.9rem;
+                font-weight: 500;
+                z-index: 9999;
+                box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+                animation: fadeIn 0.3s ease;
+                max-width: 90%;
+            `;
+            toast.innerHTML = message;
+            document.body.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(-50%) translateY(20px)';
+                toast.style.transition = 'all 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        (function () {
+            const gaugeEl = document.getElementById('speedoGauge');
+            if (!gaugeEl) return;
+
+            const svg = gaugeEl.querySelector('svg');
+            const svgNS = 'http://www.w3.org/2000/svg';
+            const progress = Math.max(0, Math.min(100, parseFloat(gaugeEl.dataset.progress) || 0));
+
+            const cx = 100, cy = 128, r = 78;
+            const startAngle = 135; 
+            const totalSweep = 270;
+
+            function polarToCartesian(angleDeg) {
+                const rad = (angleDeg * Math.PI) / 180;
+                return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+            }
+
+            function describeArc(startDeg, endDeg, radius) {
+                const rr = radius !== undefined ? radius : r;
+                const startRad = (startDeg * Math.PI) / 180;
+                const endRad = (endDeg * Math.PI) / 180;
+                const start = { x: cx + rr * Math.cos(startRad), y: cy + rr * Math.sin(startRad) };
+                const end = { x: cx + rr * Math.cos(endRad), y: cy + rr * Math.sin(endRad) };
+                const largeArcFlag = endDeg - startDeg <= 180 ? 0 : 1;
+                return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${rr} ${rr} 0 ${largeArcFlag} 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
+            }
+
+            const track = document.createElementNS(svgNS, 'path');
+            track.setAttribute('d', describeArc(startAngle, startAngle + totalSweep));
+            track.setAttribute('stroke', 'rgba(255,255,255,0.06)');
+            track.setAttribute('stroke-width', '11');
+            track.setAttribute('fill', 'none');
+            track.setAttribute('stroke-linecap', 'round');
+            svg.appendChild(track);
+
+            const zoneColors = ['#FF6B6B', '#FFA94D', '#4CAF50'];
+            for (let i = 0; i < 3; i++) {
+                const zStart = startAngle + (totalSweep / 3) * i;
+                const zEnd = startAngle + (totalSweep / 3) * (i + 1);
+                const zone = document.createElementNS(svgNS, 'path');
+                zone.setAttribute('d', describeArc(zStart, zEnd - 2, r + 9));
+                zone.setAttribute('stroke', zoneColors[i]);
+                zone.setAttribute('stroke-width', '4');
+                zone.setAttribute('fill', 'none');
+                zone.setAttribute('stroke-linecap', 'round');
+                zone.setAttribute('opacity', '0.5');
+                svg.appendChild(zone);
+            }
+
+            for (let i = 0; i <= 10; i++) {
+                const angle = startAngle + (i / 10) * totalSweep;
+                const isMajor = i % 2.5 === 0;
+                const rad = (angle * Math.PI) / 180;
+                const outerR = r - 8;
+                const innerR = isMajor ? r - 17 : r - 13;
+                const ox = cx + outerR * Math.cos(rad), oy = cy + outerR * Math.sin(rad);
+                const ix = cx + innerR * Math.cos(rad), iy = cy + innerR * Math.sin(rad);
+                const tick = document.createElementNS(svgNS, 'line');
+                tick.setAttribute('x1', ix.toFixed(2));
+                tick.setAttribute('y1', iy.toFixed(2));
+                tick.setAttribute('x2', ox.toFixed(2));
+                tick.setAttribute('y2', oy.toFixed(2));
+                tick.setAttribute('class', 'gauge-tick' + (isMajor ? ' major' : ''));
+                tick.setAttribute('stroke-width', isMajor ? '2' : '1');
+                svg.appendChild(tick);
+            }
+
+            const progressEnd = startAngle + (progress / 100) * totalSweep;
+            const progressArc = document.createElementNS(svgNS, 'path');
+            progressArc.setAttribute('class', 'gauge-progress-arc');
+            progressArc.setAttribute('stroke', 'url(#gaugeGradient)');
+            progressArc.setAttribute('stroke-width', '11');
+            progressArc.setAttribute('fill', 'none');
+            progressArc.setAttribute('stroke-linecap', 'round');
+            progressArc.setAttribute('d', describeArc(startAngle, startAngle + 0.001));
+            svg.appendChild(progressArc);
+
+            const needleGroup = document.createElementNS(svgNS, 'g');
+            needleGroup.setAttribute('class', 'gauge-needle');
+            needleGroup.style.transformOrigin = `${cx}px ${cy}px`;
+            needleGroup.style.transform = `rotate(${startAngle + 90}deg)`;
+
+            const needleLine = document.createElementNS(svgNS, 'line');
+            needleLine.setAttribute('x1', cx);
+            needleLine.setAttribute('y1', cy);
+            needleLine.setAttribute('x2', cx);
+            needleLine.setAttribute('y2', cy - (r - 14));
+            needleLine.setAttribute('stroke', '#FF6584');
+            needleLine.setAttribute('stroke-width', '3');
+            needleLine.setAttribute('stroke-linecap', 'round');
+            needleGroup.appendChild(needleLine);
+
+            const hubOuter = document.createElementNS(svgNS, 'circle');
+            hubOuter.setAttribute('cx', cx);
+            hubOuter.setAttribute('cy', cy);
+            hubOuter.setAttribute('r', '7');
+            hubOuter.setAttribute('fill', '#1A1A30');
+            hubOuter.setAttribute('stroke', '#FF6584');
+            hubOuter.setAttribute('stroke-width', '2');
+            needleGroup.appendChild(hubOuter);
+
+            svg.appendChild(needleGroup);
+
+            requestAnimationFrame(() => {
+                setTimeout(() => {
+                    needleGroup.style.transition = 'transform 1.3s cubic-bezier(0.34, 1.56, 0.64, 1)';
+                    needleGroup.style.transform = `rotate(${progressEnd + 90}deg)`;
+
+                    const duration = 1300;
+                    const startTime = performance.now();
+                    function step(now) {
+                        const t = Math.min(1, (now - startTime) / duration);
+                        const eased = 1 - Math.pow(1 - t, 3);
+                        const currentEnd = startAngle + eased * (progress / 100) * totalSweep;
+                        progressArc.setAttribute('d', describeArc(startAngle, Math.max(startAngle + 0.001, currentEnd)));
+                        if (t < 1) requestAnimationFrame(step);
+                    }
+                    requestAnimationFrame(step);
+                }, 150);
+            });
+        })();
+
+        (function () {
+            const fills = document.querySelectorAll('.subject-fill[data-fill]');
+            requestAnimationFrame(() => {
+                setTimeout(() => {
+                    fills.forEach(fill => {
+                        fill.style.width = fill.dataset.fill + '%';
+                    });
+                }, 100);
+            });
+        })();
+        console.log('%c📊 MyApp - Progress Dashboard', 'font-size: 20px; font-weight: bold; color: #6C63FF;');
+        console.log('%cTrack your study progress!', 'font-size: 14px; color: #6B6B8A;');
+    </script>
+</body>
+</html>
