@@ -1,0 +1,850 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title }} - MyApp</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/plans.css' %}">
+</head>
+
+<body>
+    <div class="dashboard-container">
+        <aside class="sidebar">
+            <div class="sidebar-brand">
+                <i class="fas fa-rocket"></i>
+                <span>MyApp</span>
+            </div>
+            <nav class="sidebar-nav">
+                <a href="{% url 'myapp:dashboard' %}" class="nav-item">
+                    <i class="fas fa-home"></i>
+                    <span>Dashboard</span>
+                </a>
+                <a href="{% url 'users:profile' %}" class="nav-item">
+                    <i class="fas fa-user"></i>
+                    <span>Profile</span>
+                </a>
+                <a href="{% url 'users:progress' %}" class="nav-item">
+                    <i class="fas fa-chart-line"></i>
+                    <span>Progress</span>
+                </a>
+                <a href="{% url 'users:plans' %}" class="nav-item active">
+                    <i class="fas fa-calendar-check"></i>
+                    <span>Plans</span>
+                </a>
+                <button type="button" class="nav-item logout" onclick="showLogoutModal()">
+                    <i class="fas fa-sign-out-alt"></i>
+                    <span>Logout</span>
+                </button>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="user-info">
+                    <div class="user-avatar">{{ display_name|first|upper }}</div>
+                    <div class="user-details">
+                        <span class="user-name">{{ display_name }}</span>
+                        <span class="user-role">User</span>
+                    </div>
+                </div>
+            </div>
+        </aside>
+        <main class="main-content">
+            <header class="main-header">
+                <div>
+                    <h1><span class="header-icon">📋</span>Study Plans</h1>
+                    <p class="header-subtitle">Your daily study roadmap</p>
+                </div>
+                <div class="header-actions">
+                    <span class="date">{{ today|date:"l, F j, Y" }}</span>
+                </div>
+            </header>
+
+            <div class="plans-grid-container">
+                <div class="top-row">
+                    <div class="plan-overview-card">
+                        <div class="plan-overview-info">
+                            <span class="plan-label">Today's Plan</span>
+                            <span class="plan-status-badge {{ plan_status_class }}">{{ plan_status_display }}</span>
+                        </div>
+                        <div class="plan-progress-ring">
+                            <svg viewBox="0 0 120 120">
+                                <circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,0.06)"
+                                    stroke-width="10" />
+                                <circle cx="60" cy="60" r="50" fill="none" stroke="url(#planGradient)" stroke-width="10"
+                                    stroke-dasharray="314.16" stroke-dashoffset="{{ progress_offset }}"
+                                    stroke-linecap="round" transform="rotate(-90 60 60)" />
+                                <defs>
+                                    <linearGradient id="planGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                                        <stop offset="0%" style="stop-color:#6C63FF" />
+                                        <stop offset="100%" style="stop-color:#FF6584" />
+                                    </linearGradient>
+                                </defs>
+                            </svg>
+                            <div class="ring-readout">
+                                <div class="ring-percentage">{{ completion_percentage }}%</div>
+                                <div class="ring-label">Complete</div>
+                            </div>
+                        </div>
+                        <div class="plan-stats">
+                            <div class="plan-stat-item">
+                                <span class="stat-value">{{ total_tasks }}</span>
+                                <span class="stat-label">Total Tasks</span>
+                            </div>
+                            <div class="plan-stat-divider"></div>
+                            <div class="plan-stat-item">
+                                <span class="stat-value">{{ completed_tasks }}</span>
+                                <span class="stat-label">Completed</span>
+                            </div>
+                            <div class="plan-stat-divider"></div>
+                            <div class="plan-stat-item">
+                                <span class="stat-value">{{ remaining_tasks }}</span>
+                                <span class="stat-label">Remaining</span>
+                            </div>
+                            <div class="plan-stat-divider"></div>
+                            <div class="plan-stat-item">
+                                <span class="stat-value">{{ study_hours }}</span>
+                                <span class="stat-label">Hours Today</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="quick-stats">
+                        <div class="stat-card">
+                            <div class="stat-icon" style="background: rgba(255, 101, 132, 0.1); color: #FF6584;">
+                                <i class="fas fa-fire"></i>
+                            </div>
+                            <div class="stat-info">
+                                <h3>Streak</h3>
+                                <p>{{ streak }}</p>
+                                <small>days</small>
+                            </div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-icon" style="background: rgba(255, 169, 77, 0.1); color: #FFA94D;">
+                                <i class="fas fa-clock"></i>
+                            </div>
+                            <div class="stat-info">
+                                <h3>Backlogs</h3>
+                                <p>{{ backlog_count }}</p>
+                                <small>items</small>
+                            </div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-icon" style="background: rgba(76, 175, 80, 0.1); color: #4CAF50;">
+                                <i class="fas fa-calendar-alt"></i>
+                            </div>
+                            <div class="stat-info">
+                                <h3>Plan Day</h3>
+                                <p>{{ plan_day }}</p>
+                                <small>of {{ plan_total_days }}</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="middle-row">
+                    {% if has_full_plan %}
+                        <div class="plan-details-section">
+                            <div class="plan-header">
+                                <div class="plan-mood">
+                                    <span class="mood-emoji">{{ plan_mood_emoji }}</span>
+                                    <span class="mood-text">Feeling {{ plan_mood_display }}</span>
+                                </div>
+                                <div class="plan-actions">
+                                    <button class="btn btn-primary" onclick="regeneratePlan()">
+                                        <i class="fas fa-sync-alt"></i> Regenerate
+                                    </button>
+                                    <button class="btn btn-secondary" onclick="changeMood()">
+                                        <i class="fas fa-smile"></i> Change Mood
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="plan-progress-bar">
+                                <div class="progress-track">
+                                    <div class="progress-fill" style="width: {{ completion_percentage }}%;"></div>
+                                </div>
+                                <span class="progress-text">{{ completion_percentage }}% Complete</span>
+                            </div>
+                        </div>
+                    {% elif has_mood %}
+                        <div class="plan-details-section">
+                            <div class="plan-header">
+                                <div class="plan-mood">
+                                    <span class="mood-emoji">{{ plan_mood_emoji }}</span>
+                                    <span class="mood-text">Feeling {{ plan_mood_display }}</span>
+                                    <span class="mood-energy">⚡ {{ plan_energy }}/5</span>
+                                </div>
+                                <div class="plan-actions">
+                                    <button class="btn btn-primary" onclick="generateFullPlan()">
+                                        <i class="fas fa-magic"></i> Generate Plan
+                                    </button>
+                                    <button class="btn btn-secondary" onclick="changeMood()">
+                                        <i class="fas fa-smile"></i> Change Mood
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="plan-message">
+                                <i class="fas fa-info-circle"></i>
+                                <span>Your mood is saved! Click "Generate Plan" to create your study plan.</span>
+                            </div>
+                        </div>
+                    {% else %}
+                        <div class="generate-plan-section">
+                            <div class="generate-plan-content">
+                                <div class="generate-icon">
+                                    <i class="fas fa-magic"></i>
+                                </div>
+                                <h2>Ready to Study?</h2>
+                                <p>Select your mood and we'll create the perfect plan for you!</p>
+                                <button class="btn-generate-plan" onclick="showMoodModal()">
+                                    <i class="fas fa-plus-circle"></i> Generate Plan
+                                </button>
+                            </div>
+                        </div>
+                    {% endif %}
+                </div>
+                <div class="bottom-row">
+                    <div class="task-section">
+                        <div class="section-header">
+                            <h3><i class="fas fa-tasks"></i> Today's Tasks</h3>
+                            <span class="badge">{{ completed_tasks }}/{{ total_tasks }}</span>
+                        </div>
+                        <div class="task-list">
+                            {% if tasks %}
+                                {% for task in tasks %}
+                                    <div class="task-item {% if task.is_completed %}completed{% endif %}">
+                                        <div class="task-checkbox">
+                                            <input type="checkbox" id="task_{{ task.id }}" {% if task.is_completed %}checked{% endif %} onchange="toggleTask({{ task.id }})">
+                                            <label for="task_{{ task.id }}"></label>
+                                        </div>
+                                        <div class="task-content">
+                                            <div class="task-title">{{ task.title }}</div>
+                                            <div class="task-meta">
+                                                <span class="task-subject">{{ task.subject }}</span>
+                                                <span class="task-hours">{{ task.estimated_hours }}h</span>
+                                                {% if task.status == 'OVERDUE' %}
+                                                    <span class="task-status overdue">Overdue</span>
+                                                {% elif task.is_completed %}
+                                                    <span class="task-status completed">Done</span>
+                                                {% else %}
+                                                    <span class="task-status pending">Pending</span>
+                                                {% endif %}
+                                            </div>
+                                        </div>
+                                    </div>
+                                {% endfor %}
+                            {% else %}
+                                <div class="empty-state">
+                                    <i class="fas fa-check-circle"></i>
+                                    <p>No tasks for today! 🎉</p>
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="calendar-section">
+                        <div class="section-header">
+                            <h3><i class="fas fa-calendar-alt"></i> Activity</h3>
+                            <div class="month-nav">
+                                <button onclick="prevMonth()"><i class="fas fa-chevron-left"></i></button>
+                                <span>{{ month_name }} {{ year }}</span>
+                                <button onclick="nextMonth()"><i class="fas fa-chevron-right"></i></button>
+                            </div>
+                        </div>
+                        <div class="calendar-grid-wrapper">
+                            <div class="calendar-weekdays">
+                                <span>Sun</span><span>Mon</span><span>Tue</span>
+                                <span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+                            </div>
+                            <div class="calendar-grid">
+                                {% for week in calendar_data %}
+                                    <div class="calendar-week">
+                                        {% for day in week %}
+                                            {% if day.day %}
+                                                <div class="calendar-day {{ day.css_class }}" title="{{ day.date|date:'M d, Y' }}">
+                                                    {{ day.day }}
+                                                </div>
+                                            {% else %}
+                                                <div class="calendar-day empty"></div>
+                                            {% endif %}
+                                        {% endfor %}
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        <div class="calendar-legend">
+                            <span><span class="legend-dot level-0"></span> No activity</span>
+                            <span><span class="legend-dot level-1"></span> Low</span>
+                            <span><span class="legend-dot level-2"></span> Medium</span>
+                            <span><span class="legend-dot level-3"></span> High</span>
+                            <span><span class="legend-dot level-4"></span> Very High</span>
+                            <span class="legend-label">| {{ today|date:"M d, Y" }}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+    <div class="modal-overlay" id="logoutModal">
+        <div class="modal-box">
+            <div class="modal-icon"></div>
+            <div class="modal-title">Logout Confirmation</div>
+            <div class="modal-message">Are you sure you want to logout?</div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" onclick="closeLogoutModal()">Cancel</button>
+                <button class="btn btn-danger" onclick="confirmLogout()">Logout</button>
+            </div>
+        </div>
+    </div>
+    <div class="modal-overlay" id="moodModal">
+        <div class="modal-box mood-modal">
+            <div class="modal-icon mood-icon">🌤️</div>
+            <div class="modal-title">How are you feeling today?</div>
+            <div class="modal-message">Choose your mood and we'll create the perfect plan for you!</div>
+
+            <form id="moodForm" onsubmit="submitMood(event)">
+                {% csrf_token %}
+                <div class="mood-options">
+                    <div class="mood-grid mood-grid-5">
+                        {% for mood in mood_choices %}
+                            <div class="mood-option" data-value="{{ mood.value }}" onclick="selectMood(this)">
+                                <div class="mood-emoji">{{ mood.emoji }}</div>
+                                <div class="mood-name">{{ mood.label }}</div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                    <input type="hidden" id="selected_mood" name="mood" value="">
+                </div>
+
+                <div class="modal-actions">
+                    <button type="submit" class="btn btn-primary" id="saveMoodBtn" disabled>
+                        <i class="fas fa-check"></i> Save Mood
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <div class="modal-overlay" id="moodConfirmationModal">
+        <div class="modal-box mood-confirmation-modal">
+            <div class="modal-icon mood-icon">🤔</div>
+            <div class="modal-title">Mood-Based Plan Adjustment</div>
+
+            <div class="confirmation-content">
+                <div class="mood-summary">
+                    <div class="mood-badge">
+                        <span class="mood-emoji" id="confirmMoodEmoji">😊</span>
+                        <span class="mood-label" id="confirmMoodLabel">Happy</span>
+                    </div>
+                    <div class="hours-comparison">
+                        <div class="hours-box original">
+                            <span class="hours-label">Your Base Hours</span>
+                            <span class="hours-value" id="confirmBaseHours">4.0</span>
+                            <span class="hours-unit">hours</span>
+                        </div>
+                        <div class="hours-arrow">→</div>
+                        <div class="hours-box adjusted">
+                            <span class="hours-label">Adjusted Hours</span>
+                            <span class="hours-value" id="confirmAdjustedHours">5.2</span>
+                            <span class="hours-unit">hours</span>
+                        </div>
+                    </div>
+                    <div class="mood-message" id="confirmMoodMessage">
+                        You're feeling <strong>Happy</strong>! We recommend increasing your study time.
+                    </div>
+                </div>
+
+                <div class="confirmation-options">
+                    <div class="option-card" onclick="confirmMoodChoice('adjust')">
+                        <div class="option-icon">📈</div>
+                        <div class="option-content">
+                            <h4 id="optionAdjustTitle">Adjust Study Hours</h4>
+                            <p id="optionAdjustDesc">Study <strong id="optionAdjustHours">5.2</strong> hours today</p>
+                        </div>
+                        <div class="option-radio">
+                            <div class="radio-circle"></div>
+                        </div>
+                    </div>
+                    <div class="option-card" onclick="confirmMoodChoice('keep')">
+                        <div class="option-icon">⚖️</div>
+                        <div class="option-content">
+                            <h4 id="optionKeepTitle">Keep Same Hours</h4>
+                            <p id="optionKeepDesc">Study <strong id="optionKeepHours">4.0</strong> hours with lighter
+                                sessions</p>
+                        </div>
+                        <div class="option-radio">
+                            <div class="radio-circle"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-actions confirmation-actions">
+                    <button class="btn btn-secondary" onclick="closeMoodConfirmation()">Cancel</button>
+                    <button class="btn btn-primary" id="confirmChoiceBtn" onclick="submitMoodChoice()" disabled>
+                        <i class="fas fa-check"></i> Confirm Plan
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="modal-overlay" id="regenerateModal">
+        <div class="modal-box regenerate-modal">
+            <div class="modal-icon">🔄</div>
+            <div class="modal-title">Regenerate Your Plan</div>
+            <div class="modal-message">
+                <p>You already have a plan for today. What would you like to do?</p>
+                <div class="regenerate-stats">
+                    <div class="regenerate-stat">
+                        <span class="stat-number">{{ completed_tasks }}</span>
+                        <span class="stat-label">Tasks Completed</span>
+                    </div>
+                    <div class="regenerate-stat">
+                        <span class="stat-number">{{ remaining_tasks }}</span>
+                        <span class="stat-label">Tasks Remaining</span>
+                    </div>
+                    <div class="regenerate-stat">
+                        <span class="stat-number">{{ study_hours }}</span>
+                        <span class="stat-label">Total Hours</span>
+                    </div>
+                </div>
+                <div class="regenerate-info">
+                    <i class="fas fa-info-circle"></i>
+                    <span>Your completed tasks will be preserved. Only remaining tasks will be regenerated.</span>
+                </div>
+            </div>
+            <div class="modal-actions regenerate-actions">
+                <button class="btn btn-secondary" onclick="closeRegenerateModal()">Cancel</button>
+                <button class="btn btn-primary" onclick="regenerateWithSameMood()">
+                    <i class="fas fa-sync-alt"></i> Use Same Mood
+                </button>
+                <button class="btn btn-primary" onclick="regenerateWithNewMood()"
+                    style="background: linear-gradient(135deg, #6C63FF, #FF6584);">
+                    <i class="fas fa-smile"></i> Change Mood & Regenerate
+                </button>
+            </div>
+        </div>
+    </div>
+    <div id="toastContainer"></div>
+
+    <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const hasMood = {{ has_mood|yesno:"true,false" }};
+
+            if (!hasMood) {
+                setTimeout(function() {
+                    showMoodModal();
+                }, 500);
+            }
+        });
+        function showLogoutModal() {
+            document.getElementById('logoutModal').style.display = 'flex';
+        }
+        function closeLogoutModal() {
+            document.getElementById('logoutModal').style.display = 'none';
+        }
+        function confirmLogout() {
+            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '/logout/';
+            const csrfInput = document.createElement('input');
+            csrfInput.type = 'hidden';
+            csrfInput.name = 'csrfmiddlewaretoken';
+            csrfInput.value = csrfToken;
+            form.appendChild(csrfInput);
+            document.body.appendChild(form);
+            form.submit();
+        }
+        document.getElementById('logoutModal').addEventListener('click', function(e) {
+            if (e.target === this) closeLogoutModal();
+        });
+        function showMoodModal() {
+            document.getElementById('moodModal').style.display = 'flex';
+        }
+
+        function closeMoodModal() {
+            document.getElementById('moodModal').style.display = 'none';
+        }
+
+        function selectMood(element) {
+            document.querySelectorAll('.mood-option').forEach(el => {
+                el.classList.remove('selected');
+            });
+            element.classList.add('selected');
+            const value = element.dataset.value;
+            document.getElementById('selected_mood').value = value;
+            document.getElementById('saveMoodBtn').disabled = false;
+        }
+        let selectedMoodData = {
+            mood: null,
+            baseHours: null,
+            adjustedHours: null,
+            moodDisplay: null,
+            moodEmoji: null,
+            choice: null
+        };
+
+        function submitMood(event) {
+            event.preventDefault();
+
+            const mood = document.getElementById('selected_mood').value;
+            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+
+            if (!mood) {
+                showToast('Please select your mood!', 'warning');
+                return;
+            }
+
+            const btn = document.getElementById('saveMoodBtn');
+            const originalText = btn.innerHTML;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Calculating...';
+            btn.disabled = true;
+
+            fetch('/plans/calculate-hours/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify({
+                    mood: mood,
+                    energy_level: 3
+                })
+            })
+            .then(response => {
+                console.log('Response status:', response.status);
+                return response.json();
+            })
+            .then(data => {
+                console.log('Response data:', data);
+
+                if (data.status === 'success') {
+                    selectedMoodData = {
+                        mood: mood,
+                        baseHours: data.base_hours,
+                        adjustedHours: data.adjusted_hours,
+                        moodDisplay: data.mood_display,
+                        moodEmoji: data.mood_emoji,
+                        choice: null
+                    };
+
+                    closeMoodModal();
+                    showMoodConfirmation();
+
+                    btn.innerHTML = originalText;
+                    btn.disabled = false;
+                } else {
+                    showToast('❌ ' + (data.message || 'Something went wrong'), 'error');
+                    btn.innerHTML = originalText;
+                    btn.disabled = false;
+                }
+            })
+            .catch(error => {
+                console.error('Fetch error:', error);
+                showToast('❌ Network error. Please try again.', 'error');
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+            });
+        }
+
+        function showMoodConfirmation() {
+            const data = selectedMoodData;
+            function setText(id, value) {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.textContent = value;
+                } else {
+                    console.warn('Element not found:', id);
+                }
+            }
+            function setHTML(id, value) {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.innerHTML = value;
+                } else {
+                    console.warn('Element not found:', id);
+                }
+            }
+            setText('confirmMoodEmoji', data.moodEmoji);
+            setText('confirmMoodLabel', data.moodDisplay);
+            setText('confirmBaseHours', data.baseHours.toFixed(1));
+            setText('confirmAdjustedHours', data.adjustedHours.toFixed(1));
+            setText('optionAdjustTitle',
+                data.adjustedHours > data.baseHours ? 'Increase Study Hours 📈' : 'Reduce Study Hours 📉');
+            setHTML('optionAdjustDesc',
+                `Study <strong>${data.adjustedHours.toFixed(1)}</strong> hours today`);
+            setText('optionAdjustHours', data.adjustedHours.toFixed(1));
+
+            setText('optionKeepTitle', 'Keep Same Hours ⚖️');
+            setHTML('optionKeepDesc',
+                `Study <strong>${data.baseHours.toFixed(1)}</strong> hours with ${data.adjustedHours > data.baseHours ? 'lighter' : 'normal'} sessions`);
+            setText('optionKeepHours', data.baseHours.toFixed(1));
+            let message = '';
+            if (data.adjustedHours > data.baseHours) {
+                message = `You're feeling <strong>${data.moodDisplay}</strong>! We recommend increasing your study time to make the most of your energy. 🚀`;
+            } else if (data.adjustedHours < data.baseHours) {
+                message = `You're feeling <strong>${data.moodDisplay}</strong>. You can reduce your study hours or keep the same time with lighter sessions. 💪`;
+            } else {
+                message = `You're feeling <strong>${data.moodDisplay}</strong>. Your study hours remain the same.`;
+            }
+            setHTML('confirmMoodMessage', message);
+            document.querySelectorAll('.option-card').forEach(el => el.classList.remove('selected'));
+            const confirmBtn = document.getElementById('confirmChoiceBtn');
+            if (confirmBtn) {
+                confirmBtn.disabled = true;
+            }
+            const modal = document.getElementById('moodConfirmationModal');
+            if (modal) {
+                modal.style.display = 'flex';
+            } else {
+                console.error('Confirmation modal not found!');
+                showToast('❌ Error loading confirmation. Please try again.', 'error');
+            }
+        }
+
+        function closeMoodConfirmation() {
+            document.getElementById('moodConfirmationModal').style.display = 'none';
+            selectedMoodData.choice = null;
+            document.querySelectorAll('.option-card').forEach(el => el.classList.remove('selected'));
+            document.getElementById('confirmChoiceBtn').disabled = true;
+        }
+
+        function confirmMoodChoice(choice) {
+            document.querySelectorAll('.option-card').forEach(el => el.classList.remove('selected'));
+
+            const cards = document.querySelectorAll('.option-card');
+            if (choice === 'adjust') {
+                cards[0].classList.add('selected');
+            } else {
+                cards[1].classList.add('selected');
+            }
+
+            selectedMoodData.choice = choice;
+            document.getElementById('confirmChoiceBtn').disabled = false;
+        }
+
+        function submitMoodChoice() {
+            if (!selectedMoodData.choice) {
+                showToast('Please select an option.', 'warning');
+                return;
+            }
+
+            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+            const btn = document.getElementById('confirmChoiceBtn');
+            const originalText = btn.innerHTML;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+            btn.disabled = true;
+
+            fetch('/plans/save-mood/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify({
+                    mood: selectedMoodData.mood,
+                    energy_level: 3,
+                    choice: selectedMoodData.choice,
+                    adjusted_hours: selectedMoodData.adjustedHours,
+                    base_hours: selectedMoodData.baseHours
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    showToast('✅ Mood saved successfully!', 'success');
+                    closeMoodConfirmation();
+                    setTimeout(() => {
+                        window.location.reload();
+                    }, 1000);
+                } else {
+                    showToast('❌ ' + data.message, 'error');
+                    btn.innerHTML = originalText;
+                    btn.disabled = false;
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                showToast('❌ Something went wrong.', 'error');
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+            });
+        }
+        function generateFullPlan() {
+            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+
+            showToast('🔄 Generating your study plan...', 'info');
+
+            fetch('/plans/generate/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify({
+                    use_saved_mood: true
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    showToast('✅ Plan generated successfully!', 'success');
+                    setTimeout(() => window.location.reload(), 1500);
+                } else {
+                    showToast('❌ ' + data.message, 'error');
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                showToast('❌ Something went wrong.', 'error');
+            });
+        }
+        function regeneratePlan() {
+            document.getElementById('regenerateModal').style.display = 'flex';
+        }
+
+        function closeRegenerateModal() {
+            document.getElementById('regenerateModal').style.display = 'none';
+        }
+
+        function regenerateWithSameMood() {
+            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+
+            fetch('/plans/regenerate/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify({
+                    use_saved_mood: true
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    showToast('✅ Plan regenerated successfully!', 'success');
+                    setTimeout(() => window.location.reload(), 1500);
+                } else {
+                    showToast('❌ ' + data.message, 'error');
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                showToast('❌ Something went wrong.', 'error');
+            });
+
+            closeRegenerateModal();
+        }
+
+        function regenerateWithNewMood() {
+            closeRegenerateModal();
+            showMoodModal();
+        }
+        function toggleTask(taskId) {
+            const checkbox = document.getElementById('task_' + taskId);
+            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+            const isCompleted = checkbox.checked;
+
+            fetch('/plans/toggle-task/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify({
+                    task_id: taskId,
+                    completed: isCompleted
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    if (isCompleted) {
+                        showToast('✅ Task marked as completed!', 'success');
+                    } else {
+                        showToast('🔄 Task unmarked', 'info');
+                    }
+                    setTimeout(() => window.location.reload(), 1000);
+                } else {
+                    showToast('❌ ' + data.message, 'error');
+                    checkbox.checked = !isCompleted;
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                showToast('❌ Something went wrong.', 'error');
+                checkbox.checked = !isCompleted;
+            });
+        }
+        function prevMonth() {
+            showToast('📅 Previous month - coming soon with AI plans!', 'info');
+        }
+        function nextMonth() {
+            showToast('📅 Next month - coming soon with AI plans!', 'info');
+        }
+        function changeMood() {
+            showMoodModal();
+        }
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+
+            const colors = {
+                success: '#4CAF50',
+                error: '#FF6B6B',
+                warning: '#FFA94D',
+                info: '#6C63FF'
+            };
+
+            toast.style.cssText = `
+                background: ${colors[type] || colors.info};
+                color: white;
+                padding: 0.75rem 1.5rem;
+                border-radius: 8px;
+                margin-top: 0.5rem;
+                font-size: 0.9rem;
+                font-weight: 500;
+                box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+                animation: slideIn 0.3s ease;
+                width: fit-content;
+                max-width: 90%;
+                margin-left: auto;
+                margin-right: auto;
+            `;
+
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(50px)';
+                toast.style.transition = 'all 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+                closeMoodModal();
+                closeMoodConfirmation();
+                closeRegenerateModal();
+                closeLogoutModal();
+            }
+        });
+        document.getElementById('moodModal').addEventListener('click', function(e) {
+            if (e.target === this) closeMoodModal();
+        });
+        document.getElementById('moodConfirmationModal').addEventListener('click', function(e) {
+            if (e.target === this) closeMoodConfirmation();
+        });
+        document.getElementById('regenerateModal').addEventListener('click', function(e) {
+            if (e.target === this) closeRegenerateModal();
+        });
+
+        console.log('%c📋 MyApp - Study Plans', 'font-size: 20px; font-weight: bold; color: #6C63FF;');
+        console.log('%cPlan your study journey!', 'font-size: 14px; color: #6B6B8A;');
+    </script>
+</body>
+</html>

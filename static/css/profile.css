@@ -1,7 +1,3 @@
-/* ============================================================
-   PROFILE PAGE STYLES - NON-SCROLLABLE LAYOUT
-   ============================================================ */
-
 :root {
     --primary: #6C63FF;
     --primary-dark: #5A52D5;
@@ -27,25 +23,18 @@
     --shadow-lg: 0 20px 60px rgba(0, 0, 0, 0.3);
     --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     
-    /* Viewport height variables for precise control */
     --header-height: 80px;
     --messages-height: 0px;
     --profile-header-height: 140px;
     --card-gap: 12px;
 }
 
-/* ============================================================
-   DASHBOARD CONTAINER - FULL HEIGHT
-   ============================================================ */
 .dashboard-container {
     display: flex;
     height: 100vh;
     overflow: hidden;
 }
 
-/* ============================================================
-   MAIN CONTENT - NO SCROLL
-   ============================================================ */
 .main-content {
     margin-left: 260px !important;
     padding: 1.2rem 1.8rem !important;
@@ -56,9 +45,6 @@
     flex-direction: column;
 }
 
-/* ============================================================
-   HEADER - FIXED HEIGHT
-   ============================================================ */
 .main-header {
     display: flex;
     justify-content: space-between;
@@ -89,9 +75,6 @@
     gap: 0.8rem;
 }
 
-/* ============================================================
-   BUTTONS
-   ============================================================ */
 .btn {
     display: inline-flex;
     align-items: center;
@@ -137,9 +120,6 @@
     left: 100%;
 }
 
-/* ============================================================
-   MESSAGES CONTAINER - AUTO HEIGHT
-   ============================================================ */
 .messages-container {
     flex-shrink: 0;
     margin-bottom: 0.8rem;
@@ -214,9 +194,6 @@
     opacity: 1;
 }
 
-/* ============================================================
-   PROFILE LAYOUT - FLEX COLUMN, NO SCROLL
-   ============================================================ */
 .profile-layout {
     display: flex;
     flex-direction: column;
@@ -226,9 +203,6 @@
     min-height: 0;
 }
 
-/* ============================================================
-   PROFILE HEADER CARD - COMPACT
-   ============================================================ */
 .profile-header-card {
     background: var(--dark-card);
     border: 1px solid rgba(255, 255, 255, 0.08);
@@ -363,9 +337,6 @@
     font-size: 0.8rem;
 }
 
-/* ============================================================
-   PROFILE DETAILS GRID - FILLS REMAINING SPACE
-   ============================================================ */
 .profile-details-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -375,9 +346,6 @@
     overflow: hidden;
 }
 
-/* ============================================================
-   DETAIL CARDS - FIT CONTENT, NO SCROLL
-   ============================================================ */
 .detail-card {
     background: var(--dark-card);
     border: 1px solid rgba(255, 255, 255, 0.06);
@@ -458,9 +426,6 @@
     flex: 1;
 }
 
-/* ============================================================
-   INFO GRID - 2 COLUMNS
-   ============================================================ */
 .info-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
@@ -506,9 +471,6 @@
     color: var(--gray-light);
 }
 
-/* ============================================================
-   RESPONSIVE DESIGN - STILL NON-SCROLLABLE
-   ============================================================ */
 @media (max-width: 1400px) {
     .profile-details-grid {
         grid-template-columns: repeat(3, 1fr);
@@ -554,7 +516,7 @@
     .profile-details-grid {
         grid-template-columns: 1fr;
         gap: 10px;
-        overflow-y: auto; /* Allow scroll only on mobile */
+        overflow-y: auto;
     }
     
     .detail-card:last-child {
@@ -570,7 +532,7 @@
     .main-content {
         margin-left: 0 !important;
         padding: 0.8rem !important;
-        overflow-y: auto; /* Allow scroll on mobile */
+        overflow-y: auto;
     }
 
     .main-header {

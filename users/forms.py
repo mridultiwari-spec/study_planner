@@ -158,7 +158,7 @@ class UserProfileForm(forms.ModelForm):
         ('jee_2027', 'JEE 2027'),
         ('jee_2028', 'JEE 2028'),
         ('neet_2027', 'NEET 2027'),
-        ('neet_2029', 'NEET 2029'),
+        ('neet_2028', 'NEET 2028'),
         ('other', 'Other'),
     ]
     
@@ -272,7 +272,6 @@ class UserProfileForm(forms.ModelForm):
         input_formats=['%Y-%m-%d']
     )
     
-    
     has_coaching = forms.ChoiceField(
         required=False,
         choices=[('yes', 'Yes'), ('no', 'No')],
@@ -299,6 +298,37 @@ class UserProfileForm(forms.ModelForm):
             'class': 'form-input form-select',
             'id': 'coaching_batch'
         })
+    )
+    
+    coaching_schedule_image = forms.ImageField(
+        required=False,
+        widget=forms.FileInput(attrs={
+            'class': 'form-input-file',
+            'accept': 'image/*',
+            'id': 'coaching-schedule-image'
+        })
+    )
+    
+    study_hours = forms.DecimalField(
+        required=True,
+        max_digits=4,
+        decimal_places=1,
+        min_value=1,
+        max_value=24,
+        widget=forms.NumberInput(attrs={
+            'class': 'form-input',
+            'placeholder': 'Enter hours (1-24)',
+            'id': 'study_hours',
+            'min': '1',
+            'max': '24',
+            'step': '0.5'
+        }),
+        error_messages={
+            'required': 'Please enter your daily study hours',
+            'min_value': 'Study hours must be at least 1 hour',
+            'max_value': 'Study hours cannot exceed 24 hours',
+            'invalid': 'Please enter a valid number'
+        }
     )
     
     def __init__(self, *args, **kwargs):
@@ -328,6 +358,8 @@ class UserProfileForm(forms.ModelForm):
             'has_coaching',
             'coaching_name',
             'coaching_batch',
+            'coaching_schedule_image',
+            'study_hours',
         ]
     
     def clean_contact_no(self):
@@ -383,6 +415,18 @@ class UserProfileForm(forms.ModelForm):
             raise ValidationError('Please select your coaching batch.')
         
         return coaching_batch
+
+    def clean_study_hours(self):
+        """Validate study hours between 1 and 24"""
+        study_hours = self.cleaned_data.get('study_hours')
+        
+        if study_hours is not None:
+            if study_hours < 1:
+                raise ValidationError('Study hours must be at least 1 hour.')
+            if study_hours > 24:
+                raise ValidationError('Study hours cannot exceed 24 hours.')
+        
+        return study_hours
     
     def clean_expected_exam_date(self):
         """Validate expected exam date is in the future"""
@@ -413,6 +457,10 @@ class UserProfileForm(forms.ModelForm):
                 self.add_error('coaching_name', 'Please select your coaching name.')
             if not coaching_batch:
                 self.add_error('coaching_batch', 'Please select your coaching batch.')
+        
+        study_hours = cleaned_data.get('study_hours')
+        if study_hours is None or study_hours == '':
+            self.add_error('study_hours', 'Please enter your daily study hours.')
         
         return cleaned_data
     

@@ -28,8 +28,6 @@
         </div>
 
         <div class="card-container" id="cardContainer">
-
-            <!-- Card 1: Welcome -->
             <div class="card active" data-card="1">
                 <div class="card-header">
                     <div class="welcome-icon">
@@ -40,7 +38,6 @@
                         now.</p>
                 </div>
                 <div class="card-body welcome-body">
-                    <!-- Instructions will be injected here by JavaScript -->
                 </div>
                 <div class="card-footer">
                     <button class="btn btn-primary btn-next" onclick="nextStep(1)">
@@ -193,6 +190,7 @@
     <input type="hidden" id="subjectData" value='{{ subjects }}'>
 
     <script src="{% static 'js/chapter_selection.js' %}"></script>
+    
 </body>
 
 </html>

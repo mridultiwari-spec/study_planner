@@ -34,10 +34,10 @@
                     <i class="fas fa-chart-line"></i>
                     <span>Progress</span>
                 </a>
-                <a href="{% url 'users:logout' %}" class="nav-item logout">
+               <button type="button" class="nav-item logout" onclick="showLogoutModal()">
                     <i class="fas fa-sign-out-alt"></i>
                     <span>Logout</span>
-                </a>
+                </button>
             </nav>
 
             <div class="sidebar-footer">
@@ -181,12 +181,6 @@
                                         {% endwith %}
                                     </p>
                                 </div>
-                                <!-- {% if profile.years_dropped %}
-                                <div class="info-item">
-                                    <label class="info-label">Years Dropped</label>
-                                    <p class="info-value">{{ profile.years_dropped }}</p>
-                                </div>
-                                {% endif %} -->
                                 <div class="info-item">
                                     <label class="info-label">Target Examination</label>
                                     <p class="info-value">{{ profile.get_target_examination_display }}</p>
@@ -244,6 +238,48 @@
             </div>
         </main>
     </div>
+    <div class="modal-overlay" id="logoutModal">
+        <div class="modal-box">
+            <div class="modal-icon"></div>
+            <div class="modal-title">Logout Confirmation</div>
+            <div class="modal-message">Are you sure you want to logout?</div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" onclick="closeLogoutModal()">Cancel</button>
+                <button class="btn btn-danger" onclick="confirmLogout()">Logout</button>
+            </div>
+        </div>
+    </div>
+    <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+    <script>
+        function showLogoutModal() {
+            document.getElementById('logoutModal').style.display = 'flex';
+        }
+
+        function closeLogoutModal() {
+            document.getElementById('logoutModal').style.display = 'none';
+        }
+
+        function confirmLogout() {
+            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '/logout/';
+            const csrfInput = document.createElement('input');
+            csrfInput.type = 'hidden';
+            csrfInput.name = 'csrfmiddlewaretoken';
+            csrfInput.value = csrfToken;
+            form.appendChild(csrfInput);
+            document.body.appendChild(form);
+            form.submit();
+        }
+
+        document.getElementById('logoutModal').addEventListener('click', function (e) {
+            if (e.target === this) closeLogoutModal();
+        });
+
+        console.log('%c🚀 MyApp - Dashboard', 'font-size: 20px; font-weight: bold; color: #6C63FF;');
+        console.log('%cWelcome to your dashboard!', 'font-size: 14px; color: #6B6B8A;');
+    </script>
 
     <script src="{% static 'js/dashboard.js' %}"></script>
     <script src="{% static 'js/profile.js' %}"></script>

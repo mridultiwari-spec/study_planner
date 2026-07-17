@@ -191,14 +191,14 @@ html, body {
 }
 
 .gauge-readout .gauge-percentage {
-    font-size: clamp(1.3rem, 2.4vw, 1.7rem);
+    font-size: clamp(1 rem, 2 vw, 1 rem);
     font-weight: 800;
     color: var(--white);
     letter-spacing: -0.02em;
 }
 
 .gauge-readout .gauge-label {
-    font-size: 0.58rem;
+    font-size: 0.5rem;
     color: var(--gray);
     text-transform: uppercase;
     letter-spacing: 1px;
@@ -227,7 +227,6 @@ html, body {
     color: var(--gray);
 }
 
-/* Stats Cards */
 .stats-cards {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -386,16 +385,12 @@ html, body {
     margin-top: 0.35rem;
 }
 
-/* ============================================================
-   BOTTOM ROW - Backlog + Calendar (fills all remaining height)
-   ============================================================ */
 .bottom-row {
     display: flex;
     gap: clamp(1rem, 1.5vw, 1.5rem);
     min-height: 0;
 }
 
-/* Backlog Section */
 .backlog-section {
     background: var(--dark-card);
     border: 1px solid var(--border-soft);
@@ -514,7 +509,6 @@ html, body {
     font-size: 0.85rem;
 }
 
-/* Calendar Section */
 .calendar-section {
     background: var(--dark-card);
     border: 1px solid var(--border-soft);
@@ -580,7 +574,6 @@ html, body {
     text-align: center;
 }
 
-/* Calendar Grid — flexible, no fixed aspect-ratio so it always fits */
 .calendar-grid-wrapper {
     flex: 1;
     display: flex;
@@ -634,7 +627,6 @@ html, body {
     visibility: hidden;
 }
 
-/* GitHub Contribution Colors */
 .calendar-day.level-0 {
     background: rgba(255, 255, 255, 0.045);
     color: var(--gray);
@@ -677,7 +669,6 @@ html, body {
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
 }
 
-/* Calendar Legend */
 .calendar-legend {
     display: flex;
     align-items: center;
@@ -715,13 +706,6 @@ html, body {
     color: var(--gray);
     margin-left: 0.25rem;
 }
-
-/* ============================================================
-   RESPONSIVE
-   Below 900px there simply isn't room to show a full dashboard
-   without shrinking text past legibility, so the page becomes a
-   normal scrolling page again on phones/small tablets.
-   ============================================================ */
 @media (max-width: 1100px) {
     .middle-row {
         grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));

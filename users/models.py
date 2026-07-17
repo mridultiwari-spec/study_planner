@@ -2,6 +2,7 @@ from django.db import models
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.utils.translation import gettext_lazy as _
 from django.utils import timezone
+from datetime import date, timedelta
 
 
 class CustomUserManager(BaseUserManager):
@@ -111,6 +112,7 @@ class CustomUser(AbstractUser):
     def is_verified(self):
         """Check if email is verified"""
         return self.is_email_verified
+
 
 class UserProfile(models.Model):
     """
@@ -223,15 +225,33 @@ class UserProfile(models.Model):
         null=True,
         verbose_name=_('Coaching Batch')
     )
+    coaching_schedule_image = models.ImageField(
+        upload_to='coaching_schedules/',
+        blank=True,
+        null=True,
+        verbose_name=_('Coaching Schedule Image')
+    )
+    study_hours = models.DecimalField(
+        max_digits=4,
+        decimal_places=1,
+        default=4.0,
+        blank=True,
+        null=True,
+        verbose_name=_('Study Hours per Day'),
+        help_text='Enter hours between 1 and 24'
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    
     class Meta:
         db_table = 'users_userprofile'
         verbose_name = _('User Profile')
         verbose_name_plural = _('User Profiles')
         ordering = ['-created_at']
+    
     def __str__(self):
         return f"{self.first_name} {self.last_name} - {self.user.email}"
+    
     @property
     def full_name(self):
         """Return the full name"""
@@ -254,6 +274,7 @@ class UserProfile(models.Model):
             '12th': '12th',
             '1st_year_dropper': '1st Year Dropper',
             '2nd_year_dropper': '2nd Year Dropper',
+            '3rd_year_dropper': '3rd Year Dropper',
             'other': 'Other',
         }
         return ACADEMIC_STATUS_DISPLAY.get(self.academic_status, self.academic_status)
@@ -306,9 +327,7 @@ class UserProfile(models.Model):
         
         return True
 
-# ============================================================
-# SUBJECT, CHAPTER & PROGRESS MODELS (Add this after UserProfile)
-# ============================================================
+
 
 class Subject(models.Model):
     """
@@ -465,3 +484,426 @@ class UserChapterProgress(models.Model):
         elif self.status != 'Completed':
             self.completed_at = None
         super().save(*args, **kwargs)
+
+class MoodChoices(models.TextChoices):
+    ENERGETIC = 'ENERGETIC', 'Energetic'
+    CONFIDENT = 'CONFIDENT', 'Confident'
+    HAPPY = 'HAPPY', 'Happy'
+    FOCUSED = 'FOCUSED', 'Focused'
+    MOTIVATED = 'MOTIVATED', 'Motivated'
+    NEUTRAL = 'NEUTRAL', 'Neutral'
+    TIRED = 'TIRED', 'Tired'
+    STRESSED = 'STRESSED', 'Stressed'
+    ANXIOUS = 'ANXIOUS', 'Anxious'
+    BURNT_OUT = 'BURNT_OUT', 'Burnt Out'
+    LAZY = 'LAZY', 'Lazy'
+    SAD = 'SAD', 'Sad'
+
+
+class PlanStatusChoices(models.TextChoices):
+    PENDING = 'PENDING', 'Pending'
+    ACTIVE = 'ACTIVE', 'Active'
+    COMPLETED = 'COMPLETED', 'Completed'
+    ARCHIVED = 'ARCHIVED', 'Archived'
+
+
+class TaskStatusChoices(models.TextChoices):
+    PENDING = 'PENDING', 'Pending'
+    IN_PROGRESS = 'IN_PROGRESS', 'In Progress'
+    COMPLETED = 'COMPLETED', 'Completed'
+    OVERDUE = 'OVERDUE', 'Overdue'
+
+
+class BacklogPriorityChoices(models.TextChoices):
+    HIGH = 'HIGH', 'High'
+    MEDIUM = 'MEDIUM', 'Medium'
+    LOW = 'LOW', 'Low'
+
+
+class BacklogStatusChoices(models.TextChoices):
+    PENDING = 'PENDING', 'Pending'
+    IN_PROGRESS = 'IN_PROGRESS', 'In Progress'
+    RESOLVED = 'RESOLVED', 'Resolved'
+    SKIPPED = 'SKIPPED', 'Skipped'
+
+
+class Plan(models.Model):
+    """
+    Study Plan for a specific date.
+    One plan per user per date.
+    """
+    
+    user = models.ForeignKey(
+        UserProfile, 
+        on_delete=models.CASCADE,
+        related_name='plans'
+    )
+    
+    plan_date = models.DateField(
+        default=date.today,
+        help_text="Date for which this plan is created"
+    )
+    
+    mood_at_creation = models.CharField(
+        max_length=20,
+        choices=MoodChoices.choices,
+        null=True,
+        blank=True,
+        help_text="User's mood when creating the plan"
+    )
+    energy_level = models.IntegerField(
+        choices=[(1, 'Very Low'), (2, 'Low'), (3, 'Medium'), (4, 'High'), (5, 'Very High')],
+        null=True,
+        blank=True,
+        help_text="Energy level from 1-5"
+    )
+    mood_updated = models.BooleanField(
+        default=False,
+        help_text="Whether mood was updated after initial creation"
+    )
+    
+    name = models.CharField(
+        max_length=200,
+        null=True,
+        blank=True,
+        help_text="Plan name/description"
+    )
+    total_study_hours = models.DecimalField(
+        max_digits=4,
+        decimal_places=1,
+        null=True,
+        blank=True,
+        help_text="Total study hours for this plan"
+    )
+    completed_study_hours = models.DecimalField(
+        max_digits=4,
+        decimal_places=1,
+        default=0,
+        null=True,
+        blank=True,
+        help_text="Hours already completed"
+    )
+    remaining_study_hours = models.DecimalField(
+        max_digits=4,
+        decimal_places=1,
+        null=True,
+        blank=True,
+        help_text="Hours remaining to complete"
+    )
+    
+    status = models.CharField(
+        max_length=20,
+        choices=PlanStatusChoices.choices,
+        default=PlanStatusChoices.PENDING,
+        help_text="Current status of the plan"
+    )
+    
+    regeneration_count = models.IntegerField(
+        default=0,
+        help_text="Number of times this plan was regenerated"
+    )
+    previous_plan = models.ForeignKey(
+        'self',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='regenerated_plans',
+        help_text="Reference to the plan before regeneration"
+    )
+    original_plan = models.ForeignKey(
+        'self',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='derived_plans',
+        help_text="Reference to the very first plan"
+    )
+    
+    ai_generated = models.BooleanField(
+        default=False,
+        help_text="Whether this plan was generated by AI"
+    )
+    ai_prompt_used = models.TextField(
+        null=True,
+        blank=True,
+        help_text="The AI prompt that was used to generate this plan"
+    )
+    ai_response = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="Raw AI response data"
+    )
+    
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'users_plan'
+        verbose_name = _('Plan')
+        verbose_name_plural = _('Plans')
+        unique_together = ['user', 'plan_date']
+        ordering = ['-plan_date', '-created_at']
+        indexes = [
+            models.Index(fields=['user', 'plan_date']),
+            models.Index(fields=['status']),
+        ]
+    
+    def __str__(self):
+        return f"{self.user.full_name}'s Plan - {self.plan_date}"
+    
+    @property
+    def completion_percentage(self):
+        """Calculate completion percentage"""
+        if self.total_study_hours and self.total_study_hours > 0:
+            return round((self.completed_study_hours / self.total_study_hours) * 100, 2)
+        return 0.0
+    
+    @property
+    def is_full_plan(self):
+        """Check if plan has all data populated"""
+        return self.total_study_hours is not None
+    
+    @property
+    def has_mood(self):
+        """Check if mood data exists"""
+        return self.mood_at_creation is not None and self.energy_level is not None
+
+
+class Task(models.Model):
+    """
+    Individual tasks within a plan.
+    """
+    plan = models.ForeignKey(
+        Plan,
+        on_delete=models.CASCADE,
+        related_name='tasks'
+    )
+    user = models.ForeignKey(
+        UserProfile,
+        on_delete=models.CASCADE,
+        related_name='tasks'
+    )
+    title = models.CharField(
+        max_length=200,
+        help_text="Task title"
+    )
+    description = models.TextField(
+        blank=True,
+        help_text="Detailed description of the task"
+    )
+    
+    subject = models.CharField(
+        max_length=100,
+        help_text="Subject name"
+    )
+    chapter = models.CharField(
+        max_length=100,
+        blank=True,
+        help_text="Chapter/topic name"
+    )
+    
+    estimated_hours = models.DecimalField(
+        max_digits=4,
+        decimal_places=1,
+        help_text="Estimated hours to complete"
+    )
+    actual_hours = models.DecimalField(
+        max_digits=4,
+        decimal_places=1,
+        null=True,
+        blank=True,
+        help_text="Actual hours taken to complete"
+    )
+    
+    status = models.CharField(
+        max_length=20,
+        choices=TaskStatusChoices.choices,
+        default=TaskStatusChoices.PENDING
+    )
+    due_date = models.DateField(
+        help_text="Date by which this task should be completed"
+    )
+    completed_date = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When the task was marked completed"
+    )
+    
+    order = models.IntegerField(
+        default=0,
+        help_text="Order in which tasks appear"
+    )
+    
+    is_from_original_plan = models.BooleanField(
+        default=True,
+        help_text="Whether this task came from the original plan"
+    )
+    is_completed = models.BooleanField(
+        default=False,
+        help_text="Quick status for completed tasks"
+    )
+    is_preserved = models.BooleanField(
+        default=False,
+        help_text="Whether this task was preserved during regeneration"
+    )
+    
+    ai_generated = models.BooleanField(
+        default=False,
+        help_text="Whether this task was generated by AI"
+    )
+    ai_recommendation = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="AI recommendations for this task"
+    )
+    
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'users_task'
+        verbose_name = _('Task')
+        verbose_name_plural = _('Tasks')
+        ordering = ['order', 'due_date']
+        indexes = [
+            models.Index(fields=['plan', 'status']),
+            models.Index(fields=['user', 'status']),
+            models.Index(fields=['due_date']),
+        ]
+    
+    def __str__(self):
+        return f"{self.title} - {self.plan.plan_date}"
+    
+    def mark_completed(self, actual_hours=None):
+        """Mark task as completed"""
+        self.status = TaskStatusChoices.COMPLETED
+        self.is_completed = True
+        self.completed_date = timezone.now()
+        if actual_hours:
+            self.actual_hours = actual_hours
+        self.save()
+        
+        self.plan.completed_study_hours = (
+            self.plan.completed_study_hours or 0
+        ) + (actual_hours or self.estimated_hours)
+        self.plan.remaining_study_hours = (
+            self.plan.total_study_hours - self.plan.completed_study_hours
+        )
+        self.plan.save()
+
+class Backlog(models.Model):
+    """
+    Items that need to be addressed (missed tasks, weak topics, etc.)
+    """
+    
+    user = models.ForeignKey(
+        UserProfile,
+        on_delete=models.CASCADE,
+        related_name='backlogs'
+    )
+    task = models.ForeignKey(
+        Task,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='backlog_references',
+        help_text="Reference to the task that caused this backlog"
+    )
+    plan = models.ForeignKey(
+        Plan,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='backlogs',
+        help_text="Plan when this backlog was created"
+    )
+    
+    title = models.CharField(
+        max_length=200,
+        help_text="Title of the backlog item"
+    )
+    description = models.TextField(
+        blank=True,
+        help_text="Detailed description"
+    )
+    
+    subject = models.CharField(
+        max_length=100,
+        help_text="Subject name"
+    )
+    chapter = models.CharField(
+        max_length=100,
+        blank=True,
+        help_text="Chapter/topic name"
+    )
+    
+    priority = models.CharField(
+        max_length=20,
+        choices=BacklogPriorityChoices.choices,
+        default=BacklogPriorityChoices.MEDIUM,
+        help_text="Priority level"
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=BacklogStatusChoices.choices,
+        default=BacklogStatusChoices.PENDING
+    )
+    
+    estimated_hours = models.DecimalField(
+        max_digits=4,
+        decimal_places=1,
+        help_text="Estimated hours to resolve"
+    )
+    actual_hours = models.DecimalField(
+        max_digits=4,
+        decimal_places=1,
+        null=True,
+        blank=True,
+        help_text="Actual hours taken to resolve"
+    )
+    
+    created_date = models.DateField(auto_now_add=True)
+    target_date = models.DateField(
+        help_text="Date by which this backlog should be resolved"
+    )
+    resolved_date = models.DateField(
+        null=True,
+        blank=True,
+        help_text="When this backlog was resolved"
+    )
+    
+    reason = models.TextField(
+        blank=True,
+        help_text="Why this became a backlog item"
+    )
+    
+    ai_suggestions = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="AI suggestions to resolve this backlog"
+    )
+    
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'users_backlog'
+        verbose_name = _('Backlog')
+        verbose_name_plural = _('Backlogs')
+        ordering = ['-priority', 'target_date']
+        indexes = [
+            models.Index(fields=['user', 'status']),
+            models.Index(fields=['user', 'priority']),
+            models.Index(fields=['target_date']),
+        ]
+    
+    def __str__(self):
+        return f"{self.title} - {self.user.full_name}"
+    
+    def mark_resolved(self, actual_hours=None):
+        """Mark backlog as resolved"""
+        self.status = BacklogStatusChoices.RESOLVED
+        self.resolved_date = date.today()
+        if actual_hours:
+            self.actual_hours = actual_hours
+        self.save()

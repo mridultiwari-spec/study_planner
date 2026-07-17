@@ -1,15 +1,18 @@
 {% load static %}
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ title }} - MyApp</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
+        rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
     <link rel="stylesheet" href="{% static 'css/progress.css' %}">
 </head>
+
 <body>
     <div class="dashboard-container">
         <aside class="sidebar">
@@ -30,10 +33,10 @@
                     <i class="fas fa-chart-line"></i>
                     <span>Progress</span>
                 </a>
-                <!-- <a href="#" class="nav-item">
-                    <i class="fas fa-cog"></i>
-                    <span>Settings</span>
-                </a> -->
+                <a href="{% url 'users:plans' %}" class="nav-item {% if active_page == 'plans' %}active{% endif %}">
+                    <i class="fas fa-calendar-check"></i>
+                    <span>Plans</span>
+                </a>
                 <button type="button" class="nav-item logout" onclick="showLogoutModal()">
                     <i class="fas fa-sign-out-alt"></i>
                     <span>Logout</span>
@@ -83,7 +86,8 @@
                         <div class="speedometer-info">
                             <div class="chapters-info">
                                 <span><span class="dot-completed">●</span> {{ completed_chapters }} completed</span>
-                                <span><span class="dot-remaining">●</span> {{ total_chapters|add:completed_chapters }} remaining</span>
+                                <span><span class="dot-remaining">●</span> {{ total_chapters|add:completed_chapters }}
+                                    remaining</span>
                             </div>
                         </div>
                     </div>
@@ -143,25 +147,23 @@
                         </div>
                         <div class="backlog-list">
                             {% if backlogs %}
-                                {% for item in backlogs %}
-                                <div class="backlog-item">
-                                    <div>
-                                        <div class="backlog-chapter">{{ item.chapter.name }}</div>
-                                        <div class="backlog-subject">{{ item.subject.name }}</div>
-                                    </div>
-                                    <div class="backlog-status">{{ item.subject_progress }}%</div>
+                            {% for item in backlogs %}
+                            <div class="backlog-item">
+                                <div>
+                                    <div class="backlog-chapter">{{ item.chapter.name }}</div>
+                                    <div class="backlog-subject">{{ item.subject.name }}</div>
                                 </div>
-                                {% endfor %}
+                                <div class="backlog-status">{{ item.subject_progress }}%</div>
+                            </div>
+                            {% endfor %}
                             {% else %}
-                                <div class="empty-state">
-                                    <i class="fas fa-check-circle"></i>
-                                    <p>No backlogs! 🎉</p>
-                                </div>
+                            <div class="empty-state">
+                                <i class="fas fa-check-circle"></i>
+                                <p>No backlogs! 🎉</p>
+                            </div>
                             {% endif %}
                         </div>
                     </div>
-
-                    <!-- Calendar Section - GitHub Style -->
                     <div class="calendar-section">
                         <div class="section-header">
                             <h3><i class="fas fa-calendar-alt"></i> Activity</h3>
@@ -180,13 +182,13 @@
                                 {% for week in calendar_data %}
                                 <div class="calendar-week">
                                     {% for day in week %}
-                                        {% if day.day %}
-                                            <div class="calendar-day {{ day.css_class }}" title="{{ day.date|date:'M d, Y' }}">
-                                                {{ day.day }}
-                                            </div>
-                                        {% else %}
-                                            <div class="calendar-day empty"></div>
-                                        {% endif %}
+                                    {% if day.day %}
+                                    <div class="calendar-day {{ day.css_class }}" title="{{ day.date|date:'M d, Y' }}">
+                                        {{ day.day }}
+                                    </div>
+                                    {% else %}
+                                    <div class="calendar-day empty"></div>
+                                    {% endif %}
                                     {% endfor %}
                                 </div>
                                 {% endfor %}
@@ -239,7 +241,7 @@
             document.body.appendChild(form);
             form.submit();
         }
-        document.getElementById('logoutModal').addEventListener('click', function(e) {
+        document.getElementById('logoutModal').addEventListener('click', function (e) {
             if (e.target === this) closeLogoutModal();
         });
         function prevMonth() {
@@ -290,7 +292,7 @@
             const progress = Math.max(0, Math.min(100, parseFloat(gaugeEl.dataset.progress) || 0));
 
             const cx = 100, cy = 128, r = 78;
-            const startAngle = 135; 
+            const startAngle = 135;
             const totalSweep = 270;
 
             function polarToCartesian(angleDeg) {
@@ -417,4 +419,5 @@
         console.log('%cTrack your study progress!', 'font-size: 14px; color: #6B6B8A;');
     </script>
 </body>
+
 </html>

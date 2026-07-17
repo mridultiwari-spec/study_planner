@@ -1,6 +1,4 @@
-// ============================================================
-// HAMBURGER MENU TOGGLE
-// ============================================================
+
 document.addEventListener('DOMContentLoaded', function() {
     const hamburger = document.getElementById('hamburger');
     const navLinks = document.querySelector('.nav-links');
@@ -12,7 +10,6 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
     
-    // Close menu when a link is clicked (mobile)
     const navLinkItems = document.querySelectorAll('.nav-link');
     navLinkItems.forEach(link => {
         link.addEventListener('click', function() {
@@ -21,7 +18,6 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
     
-    // Smooth scroll for anchor links
     document.querySelectorAll('a[href^="#"]').forEach(anchor => {
         anchor.addEventListener('click', function(e) {
             e.preventDefault();
@@ -36,9 +32,6 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 });
 
-// ============================================================
-// PARALLAX EFFECT FOR FLOATING ELEMENTS
-// ============================================================
 document.addEventListener('mousemove', function(e) {
     const elements = document.querySelectorAll('.floating-element');
     const x = (e.clientX / window.innerWidth - 0.5) * 20;
@@ -50,9 +43,6 @@ document.addEventListener('mousemove', function(e) {
     });
 });
 
-// ============================================================
-// SCROLL ANIMATION (For mobile scrolling)
-// ============================================================
 const observerOptions = {
     threshold: 0.1,
     rootMargin: '0px 0px -50px 0px'
@@ -74,8 +64,5 @@ document.querySelectorAll('.about-card').forEach(card => {
     observer.observe(card);
 });
 
-// ============================================================
-// CONSOLE WELCOME MESSAGE
-// ============================================================
 console.log('%c🚀 Welcome to MyApp!', 'font-size: 24px; font-weight: bold; color: #6C63FF;');
 console.log('%cBuilding the future, one solution at a time.', 'font-size: 14px; color: #6B6B8A;');

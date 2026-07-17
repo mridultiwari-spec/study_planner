@@ -25,7 +25,6 @@
                     <i class="fas fa-home"></i>
                     <span>Dashboard</span>
                 </a>
-
                 <a href="{% url 'users:profile' %}" class="nav-item">
                     <i class="fas fa-user"></i>
                     <span>Profile</span>
@@ -34,26 +33,12 @@
                     <i class="fas fa-chart-line"></i>
                     <span>Progress</span>
                 </a>
-                <form method="POST" action="{% url 'users:logout' %}" style="display: inline; margin: 0; padding: 0;">
-                    {% csrf_token %}
-                    <button type="button" class="nav-item logout" onclick="showLogoutModal()"
-                        style="background: none; border: none; width: 100%; text-align: left; cursor: pointer; font-family: inherit; font-size: inherit; display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem; border-radius: 8px; color: #FF6B6B;">
-                        <i class="fas fa-sign-out-alt"></i>
-                        <span>Logout</span>
-                    </button>
-                </form>
+                <button type="button" class="nav-item logout" onclick="showLogoutModal()">
+                    <i class="fas fa-sign-out-alt"></i>
+                    <span>Logout</span>
+                </button>
             </nav>
-            <div class="modal-overlay" id="logoutModal" style="display: none;">
-                <div class="modal-box">
-                    <div class="modal-title">Logout Confirmation</div>
-                    <div class="modal-message">Are you sure you want to logout? You'll need to login again to access
-                        your dashboard.</div>
-                    <div class="modal-actions">
-                        <button class="btn btn-secondary" onclick="closeLogoutModal()">Cancel</button>
-                        <button class="btn btn-danger" onclick="confirmLogout()">Logout</button>
-                    </div>
-                </div>
-            </div>
+
             <div class="sidebar-footer">
                 <div class="user-info">
                     <div class="user-avatar">
@@ -66,6 +51,7 @@
                 </div>
             </div>
         </aside>
+
         <main class="main-content">
             <header class="main-header">
                 <h1>Welcome back, {{ display_name }}!</h1>
@@ -73,6 +59,7 @@
                     <span class="date">{{ now|date:"l, F j, Y" }}</span>
                 </div>
             </header>
+
             <section class="stats-grid">
                 <div class="stat-card">
                     <div class="stat-icon" style="background: rgba(108, 99, 255, 0.1); color: #6C63FF;">
@@ -114,6 +101,7 @@
                     </div>
                 </div>
             </section>
+
             <section class="welcome-section">
                 <div class="welcome-card">
                     <h2>🚀 Welcome to Your Dashboard!</h2>
@@ -127,6 +115,50 @@
             </section>
         </main>
     </div>
+
+    <div class="modal-overlay" id="logoutModal">
+        <div class="modal-box">
+            <div class="modal-icon"></div>
+            <div class="modal-title">Logout Confirmation</div>
+            <div class="modal-message">Are you sure you want to logout? You'll need to login again to access your dashboard.</div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" onclick="closeLogoutModal()">Cancel</button>
+                <button class="btn btn-danger" onclick="confirmLogout()">Logout</button>
+            </div>
+        </div>
+    </div>
+    <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+
+    <script>
+        function showLogoutModal() {
+            document.getElementById('logoutModal').style.display = 'flex';
+        }
+
+        function closeLogoutModal() {
+            document.getElementById('logoutModal').style.display = 'none';
+        }
+
+        function confirmLogout() {
+            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '/logout/';
+            const csrfInput = document.createElement('input');
+            csrfInput.type = 'hidden';
+            csrfInput.name = 'csrfmiddlewaretoken';
+            csrfInput.value = csrfToken;
+            form.appendChild(csrfInput);
+            document.body.appendChild(form);
+            form.submit();
+        }
+
+        document.getElementById('logoutModal').addEventListener('click', function(e) {
+            if (e.target === this) closeLogoutModal();
+        });
+
+        console.log('%c🚀 MyApp - Dashboard', 'font-size: 20px; font-weight: bold; color: #6C63FF;');
+        console.log('%cWelcome to your dashboard!', 'font-size: 14px; color: #6B6B8A;');
+    </script>
 
     <script src="{% static 'js/dashboard.js' %}"></script>
 </body>
