@@ -302,7 +302,6 @@
             <div class="modal-icon mood-icon">🌤️</div>
             <div class="modal-title">How are you feeling today?</div>
             <div class="modal-message">Choose your mood and we'll create the perfect plan for you!</div>
-
             <form id="moodForm" onsubmit="submitMood(event)">
                 {% csrf_token %}
                 <div class="mood-options">
@@ -316,7 +315,6 @@
                     </div>
                     <input type="hidden" id="selected_mood" name="mood" value="">
                 </div>
-
                 <div class="modal-actions">
                     <button type="submit" class="btn btn-primary" id="saveMoodBtn" disabled>
                         <i class="fas fa-check"></i> Save Mood
@@ -329,7 +327,6 @@
         <div class="modal-box mood-confirmation-modal">
             <div class="modal-icon mood-icon">🤔</div>
             <div class="modal-title">Mood-Based Plan Adjustment</div>
-
             <div class="confirmation-content">
                 <div class="mood-summary">
                     <div class="mood-badge">
@@ -353,7 +350,6 @@
                         You're feeling <strong>Happy</strong>! We recommend increasing your study time.
                     </div>
                 </div>
-
                 <div class="confirmation-options">
                     <div class="option-card" onclick="confirmMoodChoice('adjust')">
                         <div class="option-icon">📈</div>
@@ -377,7 +373,6 @@
                         </div>
                     </div>
                 </div>
-
                 <div class="modal-actions confirmation-actions">
                     <button class="btn btn-secondary" onclick="closeMoodConfirmation()">Cancel</button>
                     <button class="btn btn-primary" id="confirmChoiceBtn" onclick="submitMoodChoice()" disabled>
@@ -425,25 +420,26 @@
         </div>
     </div>
     <div id="toastContainer"></div>
-
     <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
 
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             const hasMood = {{ has_mood|yesno:"true,false" }};
-
             if (!hasMood) {
                 setTimeout(function() {
                     showMoodModal();
                 }, 500);
             }
         });
+
         function showLogoutModal() {
             document.getElementById('logoutModal').style.display = 'flex';
         }
+
         function closeLogoutModal() {
             document.getElementById('logoutModal').style.display = 'none';
         }
+
         function confirmLogout() {
             const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
             const form = document.createElement('form');
@@ -457,9 +453,11 @@
             document.body.appendChild(form);
             form.submit();
         }
+
         document.getElementById('logoutModal').addEventListener('click', function(e) {
             if (e.target === this) closeLogoutModal();
         });
+
         function showMoodModal() {
             document.getElementById('moodModal').style.display = 'flex';
         }
@@ -477,6 +475,7 @@
             document.getElementById('selected_mood').value = value;
             document.getElementById('saveMoodBtn').disabled = false;
         }
+
         let selectedMoodData = {
             mood: null,
             baseHours: null,
@@ -486,9 +485,11 @@
             choice: null
         };
 
+        // ============================================================
+        // SUBMIT MOOD - Main entry point
+        // ============================================================
         function submitMood(event) {
             event.preventDefault();
-
             const mood = document.getElementById('selected_mood').value;
             const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
 
@@ -513,28 +514,27 @@
                     energy_level: 3
                 })
             })
-            .then(response => {
-                console.log('Response status:', response.status);
-                return response.json();
-            })
+            .then(response => response.json())
             .then(data => {
-                console.log('Response data:', data);
-
                 if (data.status === 'success') {
-                    selectedMoodData = {
-                        mood: mood,
-                        baseHours: data.base_hours,
-                        adjustedHours: data.adjusted_hours,
-                        moodDisplay: data.mood_display,
-                        moodEmoji: data.mood_emoji,
-                        choice: null
-                    };
-
-                    closeMoodModal();
-                    showMoodConfirmation();
-
-                    btn.innerHTML = originalText;
-                    btn.disabled = false;
+                    if (mood === 'NEUTRAL') {
+                        // NEUTRAL: Save mood AND generate plan directly
+                        saveMoodAndGeneratePlan(mood, data.base_hours, csrfToken, btn, originalText);
+                    } else {
+                        // Other moods: Show confirmation modal first
+                        selectedMoodData = {
+                            mood: mood,
+                            baseHours: data.base_hours,
+                            adjustedHours: data.adjusted_hours,
+                            moodDisplay: data.mood_display,
+                            moodEmoji: data.mood_emoji,
+                            choice: null
+                        };
+                        closeMoodModal();
+                        showMoodConfirmation();
+                        btn.innerHTML = originalText;
+                        btn.disabled = false;
+                    }
                 } else {
                     showToast('❌ ' + (data.message || 'Something went wrong'), 'error');
                     btn.innerHTML = originalText;
@@ -549,38 +549,99 @@
             });
         }
 
+        // ============================================================
+        // SAVE MOOD AND GENERATE PLAN (For NEUTRAL mood)
+        // ============================================================
+        function saveMoodAndGeneratePlan(mood, baseHours, csrfToken, btn, originalText) {
+            // Step 1: Save the mood
+            fetch('/plans/save-mood/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify({
+                    mood: mood,
+                    energy_level: 3,
+                    choice: 'keep',
+                    adjusted_hours: baseHours,
+                    base_hours: baseHours
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    showToast('✅ Mood saved! Generating plan...', 'success');
+                    closeMoodModal();
+                    
+                    // Step 2: Generate the plan
+                    return fetch('/plans/generate/', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': csrfToken
+                        },
+                        body: JSON.stringify({ use_saved_mood: true })
+                    });
+                } else {
+                    showToast('❌ ' + data.message, 'error');
+                    btn.innerHTML = originalText;
+                    btn.disabled = false;
+                    throw new Error('Mood save failed');
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    showToast('✅ Plan generated successfully!', 'success');
+                    setTimeout(() => {
+                        window.location.reload();
+                    }, 1500);
+                } else {
+                    showToast('❌ ' + data.message, 'error');
+                    btn.innerHTML = originalText;
+                    btn.disabled = false;
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                if (error.message !== 'Mood save failed') {
+                    showToast('❌ Something went wrong.', 'error');
+                    btn.innerHTML = originalText;
+                    btn.disabled = false;
+                }
+            });
+        }
+
+        // ============================================================
+        // MOOD CONFIRMATION (For non-NEUTRAL moods)
+        // ============================================================
         function showMoodConfirmation() {
             const data = selectedMoodData;
+
             function setText(id, value) {
                 const el = document.getElementById(id);
-                if (el) {
-                    el.textContent = value;
-                } else {
-                    console.warn('Element not found:', id);
-                }
+                if (el) el.textContent = value;
             }
+
             function setHTML(id, value) {
                 const el = document.getElementById(id);
-                if (el) {
-                    el.innerHTML = value;
-                } else {
-                    console.warn('Element not found:', id);
-                }
+                if (el) el.innerHTML = value;
             }
+
             setText('confirmMoodEmoji', data.moodEmoji);
             setText('confirmMoodLabel', data.moodDisplay);
             setText('confirmBaseHours', data.baseHours.toFixed(1));
             setText('confirmAdjustedHours', data.adjustedHours.toFixed(1));
             setText('optionAdjustTitle',
                 data.adjustedHours > data.baseHours ? 'Increase Study Hours 📈' : 'Reduce Study Hours 📉');
-            setHTML('optionAdjustDesc',
-                `Study <strong>${data.adjustedHours.toFixed(1)}</strong> hours today`);
+            setHTML('optionAdjustDesc', `Study <strong>${data.adjustedHours.toFixed(1)}</strong> hours today`);
             setText('optionAdjustHours', data.adjustedHours.toFixed(1));
-
             setText('optionKeepTitle', 'Keep Same Hours ⚖️');
             setHTML('optionKeepDesc',
                 `Study <strong>${data.baseHours.toFixed(1)}</strong> hours with ${data.adjustedHours > data.baseHours ? 'lighter' : 'normal'} sessions`);
             setText('optionKeepHours', data.baseHours.toFixed(1));
+
             let message = '';
             if (data.adjustedHours > data.baseHours) {
                 message = `You're feeling <strong>${data.moodDisplay}</strong>! We recommend increasing your study time to make the most of your energy. 🚀`;
@@ -590,18 +651,13 @@
                 message = `You're feeling <strong>${data.moodDisplay}</strong>. Your study hours remain the same.`;
             }
             setHTML('confirmMoodMessage', message);
+
             document.querySelectorAll('.option-card').forEach(el => el.classList.remove('selected'));
             const confirmBtn = document.getElementById('confirmChoiceBtn');
-            if (confirmBtn) {
-                confirmBtn.disabled = true;
-            }
+            if (confirmBtn) confirmBtn.disabled = true;
+
             const modal = document.getElementById('moodConfirmationModal');
-            if (modal) {
-                modal.style.display = 'flex';
-            } else {
-                console.error('Confirmation modal not found!');
-                showToast('❌ Error loading confirmation. Please try again.', 'error');
-            }
+            if (modal) modal.style.display = 'flex';
         }
 
         function closeMoodConfirmation() {
@@ -613,18 +669,19 @@
 
         function confirmMoodChoice(choice) {
             document.querySelectorAll('.option-card').forEach(el => el.classList.remove('selected'));
-
             const cards = document.querySelectorAll('.option-card');
             if (choice === 'adjust') {
                 cards[0].classList.add('selected');
             } else {
                 cards[1].classList.add('selected');
             }
-
             selectedMoodData.choice = choice;
             document.getElementById('confirmChoiceBtn').disabled = false;
         }
 
+        // ============================================================
+        // SUBMIT MOOD CHOICE - Save mood and generate plan
+        // ============================================================
         function submitMoodChoice() {
             if (!selectedMoodData.choice) {
                 showToast('Please select an option.', 'warning');
@@ -637,6 +694,7 @@
             btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
             btn.disabled = true;
 
+            // Step 1: Save mood with user's choice
             fetch('/plans/save-mood/', {
                 method: 'POST',
                 headers: {
@@ -654,11 +712,32 @@
             .then(response => response.json())
             .then(data => {
                 if (data.status === 'success') {
-                    showToast('✅ Mood saved successfully!', 'success');
+                    showToast('✅ Mood saved! Generating plan...', 'success');
                     closeMoodConfirmation();
+                    
+                    // Step 2: Generate the plan
+                    return fetch('/plans/generate/', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': csrfToken
+                        },
+                        body: JSON.stringify({ use_saved_mood: true })
+                    });
+                } else {
+                    showToast('❌ ' + data.message, 'error');
+                    btn.innerHTML = originalText;
+                    btn.disabled = false;
+                    throw new Error('Mood save failed');
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    showToast('✅ Plan generated successfully!', 'success');
                     setTimeout(() => {
                         window.location.reload();
-                    }, 1000);
+                    }, 1500);
                 } else {
                     showToast('❌ ' + data.message, 'error');
                     btn.innerHTML = originalText;
@@ -667,14 +746,19 @@
             })
             .catch(error => {
                 console.error('Error:', error);
-                showToast('❌ Something went wrong.', 'error');
-                btn.innerHTML = originalText;
-                btn.disabled = false;
+                if (error.message !== 'Mood save failed') {
+                    showToast('❌ Something went wrong.', 'error');
+                    btn.innerHTML = originalText;
+                    btn.disabled = false;
+                }
             });
         }
+
+        // ============================================================
+        // OTHER FUNCTIONS
+        // ============================================================
         function generateFullPlan() {
             const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
-
             showToast('🔄 Generating your study plan...', 'info');
 
             fetch('/plans/generate/', {
@@ -683,9 +767,7 @@
                     'Content-Type': 'application/json',
                     'X-CSRFToken': csrfToken
                 },
-                body: JSON.stringify({
-                    use_saved_mood: true
-                })
+                body: JSON.stringify({ use_saved_mood: true })
             })
             .then(response => response.json())
             .then(data => {
@@ -701,6 +783,7 @@
                 showToast('❌ Something went wrong.', 'error');
             });
         }
+
         function regeneratePlan() {
             document.getElementById('regenerateModal').style.display = 'flex';
         }
@@ -711,16 +794,13 @@
 
         function regenerateWithSameMood() {
             const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
-
             fetch('/plans/regenerate/', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'X-CSRFToken': csrfToken
                 },
-                body: JSON.stringify({
-                    use_saved_mood: true
-                })
+                body: JSON.stringify({ use_saved_mood: true })
             })
             .then(response => response.json())
             .then(data => {
@@ -735,7 +815,6 @@
                 console.error('Error:', error);
                 showToast('❌ Something went wrong.', 'error');
             });
-
             closeRegenerateModal();
         }
 
@@ -743,6 +822,7 @@
             closeRegenerateModal();
             showMoodModal();
         }
+
         function toggleTask(taskId) {
             const checkbox = document.getElementById('task_' + taskId);
             const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
@@ -779,15 +859,19 @@
                 checkbox.checked = !isCompleted;
             });
         }
+
         function prevMonth() {
             showToast('📅 Previous month - coming soon with AI plans!', 'info');
         }
+
         function nextMonth() {
             showToast('📅 Next month - coming soon with AI plans!', 'info');
         }
+
         function changeMood() {
             showMoodModal();
         }
+
         function showToast(message, type = 'info') {
             const container = document.getElementById('toastContainer');
             const toast = document.createElement('div');
@@ -825,6 +909,7 @@
                 setTimeout(() => toast.remove(), 300);
             }, 3000);
         }
+
         document.addEventListener('keydown', function(e) {
             if (e.key === 'Escape') {
                 closeMoodModal();
@@ -833,12 +918,15 @@
                 closeLogoutModal();
             }
         });
+
         document.getElementById('moodModal').addEventListener('click', function(e) {
             if (e.target === this) closeMoodModal();
         });
+
         document.getElementById('moodConfirmationModal').addEventListener('click', function(e) {
             if (e.target === this) closeMoodConfirmation();
         });
+
         document.getElementById('regenerateModal').addEventListener('click', function(e) {
             if (e.target === this) closeRegenerateModal();
         });
@@ -847,4 +935,5 @@
         console.log('%cPlan your study journey!', 'font-size: 14px; color: #6B6B8A;');
     </script>
 </body>
+
 </html>

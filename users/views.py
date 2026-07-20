@@ -18,7 +18,7 @@ from .models import (
     UserProfile, Subject, Chapter, UserChapterProgress,
     Plan, Task, Backlog, MoodChoices, PlanStatusChoices
 )
-
+from .services.gemini_service import GeminiPlanGenerator
 
 class RegisterView(View):
     """
@@ -816,7 +816,7 @@ def calculate_hours_api(request):
 @login_required
 def generate_plan_api(request):
     """
-    Generate full plan with tasks based on saved mood and hours
+    Generate full plan with AI using Gemini API based on saved mood and hours
     """
     if request.method != 'POST':
         return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
@@ -842,39 +842,115 @@ def generate_plan_api(request):
         
         if not plan.total_study_hours or plan.total_study_hours <= 0:
             return JsonResponse({'status': 'error', 'message': 'No study hours set. Please save your mood first.'})
+       
+        user = request.user
         
-        total_hours = float(plan.total_study_hours)
-        tasks_data = generate_tasks_for_plan(profile, plan, total_hours)
+        exam_prefix = 'JEE'
+        if profile.target_examination:
+            exam_prefix = profile.target_examination.split('_')[0].upper()
         
-        for task_data in tasks_data:
+        subjects = Subject.objects.filter(
+            models.Q(exam_type='BOTH') | models.Q(exam_type=exam_prefix)
+        ).order_by('display_order')
+        
+        weak_subjects = []
+        strong_subjects = []
+        
+        for subject in subjects:
+            chapters = Chapter.objects.filter(subject=subject)
+            total = chapters.count()
+            completed = UserChapterProgress.objects.filter(
+                user=user,
+                chapter__in=chapters,
+                status='Completed'
+            ).count()
+            
+            progress_percent = (completed / total * 100) if total > 0 else 0
+            
+            if progress_percent < 40:
+                weak_subjects.append(subject.name)
+            elif progress_percent > 70:
+                strong_subjects.append(subject.name)
+        
+        yesterday = today - timedelta(days=1)
+        previous_plan = Plan.objects.filter(
+            user=profile,
+            plan_date=yesterday,
+            status__in=['ACTIVE', 'PENDING']
+        ).first()
+        
+        pending_tasks = []
+        if previous_plan:
+            pending_tasks = Task.objects.filter(
+                plan=previous_plan,
+                is_completed=False
+            )
+        
+        progress_data = {
+            'total_chapters': Chapter.objects.count(),
+            'completed_chapters': UserChapterProgress.objects.filter(user=user, status='Completed').count(),
+            'weak_subjects': weak_subjects[:3],
+            'strong_subjects': strong_subjects[:3],
+        }
+      
+        gemini_generator = GeminiPlanGenerator()
+        
+        ai_response = gemini_generator.generate_plan(
+            user_profile=profile,
+            plan=plan,
+            progress_data=progress_data,
+            pending_tasks=pending_tasks if pending_tasks else None,
+            backlogs=None
+        )
+        
+        plan.ai_generated = True
+        plan.ai_response = ai_response
+        plan.name = ai_response.get('plan_name', f"Study Plan - {today.strftime('%b %d, %Y')}")
+        plan.save()
+        
+        tasks_data = ai_response.get('tasks', [])
+        
+        for idx, task_data in enumerate(tasks_data):
             Task.objects.create(
                 plan=plan,
                 user=profile,
-                title=task_data['title'],
+                title=task_data.get('title', f"Task {idx+1}"),
                 description=task_data.get('description', ''),
-                subject=task_data['subject'],
+                subject=task_data.get('subject', 'General'),
                 chapter=task_data.get('chapter', ''),
-                estimated_hours=task_data['hours'],
+                estimated_hours=task_data.get('hours', 1.0),
                 status='PENDING',
                 due_date=today + timedelta(days=1),
-                order=task_data.get('order', 0)
+                order=idx,
+                ai_generated=True,
+                ai_recommendation={
+                    'difficulty': task_data.get('difficulty', 'MEDIUM'),
+                    'priority': task_data.get('priority', 'MEDIUM'),
+                }
             )
         
-        plan.remaining_study_hours = total_hours
+        plan.remaining_study_hours = float(plan.total_study_hours)
         plan.completed_study_hours = 0
         plan.status = PlanStatusChoices.ACTIVE
         plan.save()
         
         return JsonResponse({
             'status': 'success',
-            'message': 'Plan generated successfully!',
+            'message': 'AI-generated plan created successfully!',
             'plan_id': plan.id,
-            'total_hours': total_hours,
-            'tasks_count': len(tasks_data)
+            'total_hours': float(plan.total_study_hours),
+            'tasks_count': len(tasks_data),
+            'ai_response': {
+                'mood_note': ai_response.get('mood_note', ''),
+                'subject_breakdown': ai_response.get('breakdown', {}).get('subject_breakdown', {}),
+                'study_tips': ai_response.get('breakdown', {}).get('study_tips', []),
+            }
         })
         
     except Exception as e:
         print(f"Generate plan error: {e}")
+        import traceback
+        traceback.print_exc()
         return JsonResponse({'status': 'error', 'message': str(e)})
 
 

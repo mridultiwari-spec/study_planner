@@ -21,6 +21,7 @@ urlpatterns = [
     path('plans/save-mood/', views.save_mood_api, name='save_mood'),
     path('plans/calculate-hours/', views.calculate_hours_api, name='calculate_hours'),  # NEW
     path('plans/save-mood/', views.save_mood_api, name='save_mood'),
+    path('plans/generate/', views.generate_plan_api, name='generate_plan')
     # path('plans/generate/', views.generate_plan_api, name='generate_plan'),
     # path('plans/regenerate/', views.regenerate_plan_api, name='regenerate_plan'),
     # path('plans/toggle-task/', views.toggle_task_api, name='toggle_task'),
