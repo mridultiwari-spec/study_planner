@@ -394,22 +394,21 @@ def progress_view(request):
             'progress': progress_percent,
         })
     streak = 0
+
+    # Real backlog data for this dashboard (previously hardcoded stub data).
+    real_backlogs = Backlog.objects.filter(
+        user=profile, status__in=['PENDING', 'IN_PROGRESS']
+    ).order_by('-priority', 'target_date') if profile else Backlog.objects.none()
+
     backlog_data = [
         {
-            'chapter': 'Oscillations',
-            'subject': 'Physics',
-            'subject_progress': 13.0,
-        },
-        {
-            'chapter': 'Electrostatics',
-            'subject': 'Physics',
-            'subject_progress': 13.0,
-        },
-        {
-            'chapter': 'Alternating Current',
-            'subject': 'Physics',
-            'subject_progress': 13.0,
-        },
+            'chapter': b.chapter,
+            'subject': b.subject,
+            'subject_progress': next(
+                (sp['progress'] for sp in subject_progress if sp['name'] == b.subject), 0
+            ),
+        }
+        for b in real_backlogs
     ]
     
     backlog_count = len(backlog_data)
@@ -578,7 +577,9 @@ def plans_view(request):
     
     streak = 0
     
-    backlog_count = 0
+    backlog_count = Backlog.objects.filter(
+        user=profile, status__in=['PENDING', 'IN_PROGRESS']
+    ).count()
     plan_day = 1
     plan_total_days = 30
     year = today.year
@@ -813,127 +814,203 @@ def calculate_hours_api(request):
         return JsonResponse({'status': 'error', 'message': str(e)})
 
 
+def _get_chapter_progress_table(user, profile, exam_prefix):
+    """
+    Build the full, syllabus-ordered, per-subject chapter progress table,
+    including sub-topic-level continuity for Partial chapters (pulled from
+    recent Plan.ai_response history, since Task itself only stores free text).
+
+    Returns:
+        [{'subject': 'Physics', 'chapters': [
+            {'name': 'Kinematics', 'order': 2, 'status': 'Partial',
+             'covered_sub_topics': ['Projectile motion', 'Relative velocity']},
+            ...
+        ]}, ...]
+    """
+    subjects = Subject.objects.filter(
+        models.Q(exam_type='BOTH') | models.Q(exam_type=exam_prefix)
+    ).prefetch_related('chapters').order_by('display_order')
+
+    # Recent plans (most recent first) give us a history of AI-generated
+    # sub_topics per chapter -- this is how we know exactly what was already
+    # covered in a "Partial" chapter without needing chat memory.
+    recent_plans = Plan.objects.filter(
+        user=profile, ai_response__isnull=False
+    ).order_by('-plan_date')[:15]
+
+    covered_by_chapter = {}  # (subject_name, chapter_name) -> set of sub_topics
+    for p in recent_plans:
+        tasks = (p.ai_response or {}).get('tasks', [])
+        for t in tasks:
+            key = (t.get('subject', ''), t.get('chapter', ''))
+            subs = t.get('sub_topics') or []
+            covered_by_chapter.setdefault(key, set()).update(subs)
+
+    progress_status_map = dict(
+        UserChapterProgress.objects.filter(user=user).values_list('chapter_id', 'status')
+    )
+
+    result = []
+    for subject in subjects:
+        chapters_out = []
+        for chapter in subject.chapters.all().order_by('display_order'):
+            status = progress_status_map.get(chapter.id, 'Not_Started')
+            status_label = {
+                'Not_Started': 'Not Started',
+                'Partial': 'Partial',
+                'Completed': 'Completed',
+            }.get(status, 'Not Started')
+
+            covered = sorted(covered_by_chapter.get((subject.name, chapter.name), set()))
+
+            chapters_out.append({
+                'name': chapter.name,
+                'order': chapter.display_order,
+                'status': status_label,
+                'covered_sub_topics': covered,
+            })
+        result.append({'subject': subject.name, 'chapters': chapters_out})
+
+    return result
+
+
+def _get_yesterday_summary(profile):
+    """
+    Pull yesterday's (or the most recent) plan and its tasks, marking which
+    are complete/incomplete, so the prompt can force carry-over.
+    """
+    today = date.today()
+    yesterday = today - timedelta(days=1)
+
+    prev_plan = Plan.objects.filter(
+        user=profile, plan_date=yesterday, total_study_hours__isnull=False
+    ).first()
+
+    if not prev_plan:
+        return None
+
+    tasks = Task.objects.filter(plan=prev_plan).order_by('order')
+    if not tasks.exists():
+        return None
+
+    return {
+        'plan_name': prev_plan.name or f"Plan - {yesterday.strftime('%b %d, %Y')}",
+        'total_hours': float(prev_plan.total_study_hours or 0),
+        'tasks': [
+            {
+                'title': t.title,
+                'subject': t.subject,
+                'chapter': t.chapter,
+                'hours': float(t.estimated_hours or 0),
+                'completed': t.is_completed,
+            }
+            for t in tasks
+        ],
+    }
+
+
+def _get_backlog_items(profile):
+    """Real backlog items, highest priority first."""
+    priority_order = models.Case(
+        models.When(priority='HIGH', then=0),
+        models.When(priority='MEDIUM', then=1),
+        models.When(priority='LOW', then=2),
+        default=3,
+        output_field=models.IntegerField(),
+    )
+    backlogs = Backlog.objects.filter(
+        user=profile, status__in=['PENDING', 'IN_PROGRESS']
+    ).annotate(_priority_order=priority_order).order_by('_priority_order', 'target_date')
+
+    return [
+        {
+            'subject': b.subject,
+            'chapter': b.chapter,
+            'priority': b.priority,
+            'reason': b.reason,
+        }
+        for b in backlogs
+    ]
+
+
 @login_required
 def generate_plan_api(request):
     """
-    Generate full plan with AI using Gemini API based on saved mood and hours
+    Generate full plan with AI using Gemini API, based on saved mood/hours,
+    real chapter-level progress, real backlogs, and yesterday's carry-over.
     """
     if request.method != 'POST':
         return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
-    
+
     try:
         try:
             profile = request.user.profile
         except UserProfile.DoesNotExist:
             return JsonResponse({'status': 'error', 'message': 'Profile not found.'})
-        
+
         today = date.today()
-        
-        plan = Plan.objects.filter(
-            user=profile,
-            plan_date=today
-        ).first()
-        
+        plan = Plan.objects.filter(user=profile, plan_date=today).first()
+
         if not plan:
             return JsonResponse({'status': 'error', 'message': 'No plan found for today.'})
-        
         if not plan.has_mood:
             return JsonResponse({'status': 'error', 'message': 'Please select your mood first.'})
-        
         if not plan.total_study_hours or plan.total_study_hours <= 0:
             return JsonResponse({'status': 'error', 'message': 'No study hours set. Please save your mood first.'})
-       
+
         user = request.user
-        
         exam_prefix = 'JEE'
         if profile.target_examination:
             exam_prefix = profile.target_examination.split('_')[0].upper()
-        
-        subjects = Subject.objects.filter(
-            models.Q(exam_type='BOTH') | models.Q(exam_type=exam_prefix)
-        ).order_by('display_order')
-        
-        weak_subjects = []
-        strong_subjects = []
-        
-        for subject in subjects:
-            chapters = Chapter.objects.filter(subject=subject)
-            total = chapters.count()
-            completed = UserChapterProgress.objects.filter(
-                user=user,
-                chapter__in=chapters,
-                status='Completed'
-            ).count()
-            
-            progress_percent = (completed / total * 100) if total > 0 else 0
-            
-            if progress_percent < 40:
-                weak_subjects.append(subject.name)
-            elif progress_percent > 70:
-                strong_subjects.append(subject.name)
-        
-        yesterday = today - timedelta(days=1)
-        previous_plan = Plan.objects.filter(
-            user=profile,
-            plan_date=yesterday,
-            status__in=['ACTIVE', 'PENDING']
-        ).first()
-        
-        pending_tasks = []
-        if previous_plan:
-            pending_tasks = Task.objects.filter(
-                plan=previous_plan,
-                is_completed=False
-            )
-        
-        progress_data = {
-            'total_chapters': Chapter.objects.count(),
-            'completed_chapters': UserChapterProgress.objects.filter(user=user, status='Completed').count(),
-            'weak_subjects': weak_subjects[:3],
-            'strong_subjects': strong_subjects[:3],
-        }
-      
+
+        chapter_progress = _get_chapter_progress_table(user, profile, exam_prefix)
+        backlog_items = _get_backlog_items(profile)
+        yesterday_summary = _get_yesterday_summary(profile)
+
         gemini_generator = GeminiPlanGenerator()
-        
         ai_response = gemini_generator.generate_plan(
             user_profile=profile,
             plan=plan,
-            progress_data=progress_data,
-            pending_tasks=pending_tasks if pending_tasks else None,
-            backlogs=None
+            chapter_progress=chapter_progress,
+            backlog_items=backlog_items,
+            yesterday_summary=yesterday_summary,
+            mood=plan.mood_at_creation,
+            adjusted_hours=float(plan.total_study_hours),
         )
-        
+
         plan.ai_generated = True
         plan.ai_response = ai_response
         plan.name = ai_response.get('plan_name', f"Study Plan - {today.strftime('%b %d, %Y')}")
         plan.save()
-        
+
         tasks_data = ai_response.get('tasks', [])
-        
+
         for idx, task_data in enumerate(tasks_data):
             Task.objects.create(
                 plan=plan,
                 user=profile,
-                title=task_data.get('title', f"Task {idx+1}"),
+                title=task_data.get('title', f"Task {idx + 1}"),
                 description=task_data.get('description', ''),
                 subject=task_data.get('subject', 'General'),
                 chapter=task_data.get('chapter', ''),
                 estimated_hours=task_data.get('hours', 1.0),
                 status='PENDING',
-                due_date=today + timedelta(days=1),
+                due_date=today,
                 order=idx,
                 ai_generated=True,
                 ai_recommendation={
                     'difficulty': task_data.get('difficulty', 'MEDIUM'),
                     'priority': task_data.get('priority', 'MEDIUM'),
+                    'is_carry_over': task_data.get('is_carry_over', False),
+                    'is_backlog': task_data.get('is_backlog', False),
                 }
             )
-        
+
         plan.remaining_study_hours = float(plan.total_study_hours)
         plan.completed_study_hours = 0
         plan.status = PlanStatusChoices.ACTIVE
         plan.save()
-        
+
         return JsonResponse({
             'status': 'success',
             'message': 'AI-generated plan created successfully!',
@@ -946,48 +1023,9 @@ def generate_plan_api(request):
                 'study_tips': ai_response.get('breakdown', {}).get('study_tips', []),
             }
         })
-        
+
     except Exception as e:
         print(f"Generate plan error: {e}")
         import traceback
         traceback.print_exc()
         return JsonResponse({'status': 'error', 'message': str(e)})
-
-
-def generate_tasks_for_plan(profile, plan, total_hours):
-    """
-    Generate tasks based on user's profile and total hours
-    """
-    exam = profile.target_examination or 'jee_2027'
-    
-    if 'neet' in exam.lower():
-        subjects = ['Biology', 'Chemistry', 'Physics']
-    else:
-        subjects = ['Mathematics', 'Physics', 'Chemistry']
-    
-    tasks = []
-    hours_per_task = 1.0
-    num_tasks = int(total_hours / hours_per_task)
-    remaining_hours = total_hours - (num_tasks * hours_per_task)
-    
-    for i in range(num_tasks):
-        subject = subjects[i % len(subjects)]
-        tasks.append({
-            'title': f"Study {subject} - Topic {i+1}",
-            'description': f"Complete {subject} practice problems",
-            'subject': subject,
-            'hours': hours_per_task,
-            'order': i
-        })
-    
-    if remaining_hours > 0:
-        subject = subjects[0]
-        tasks.append({
-            'title': f"Extra {subject} Practice",
-            'description': f"Practice additional {subject} problems",
-            'subject': subject,
-            'hours': round(remaining_hours, 1),
-            'order': len(tasks)
-        })
-    
-    return tasks

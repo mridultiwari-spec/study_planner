@@ -4,536 +4,295 @@ import json
 import logging
 from datetime import date
 from django.conf import settings
-from django.db import models
-import google.generativeai as genai
-
-from users.models import Subject, Chapter, UserChapterProgress
+from google import genai
 
 logger = logging.getLogger(__name__)
 
 
 class GeminiPlanGenerator:
     """
-    AI-powered study plan generator using Google Gemini API
+    AI-powered study plan generator using Google Gemini/Gemma API.
+
+    Prompt design notes
+    --------------------
+    The LLM has no memory between calls, so every fact it needs to make a good
+    decision must be baked into THIS prompt, every time:
+      - exactly which chapters are done / partial / not started, in syllabus order
+      - for PARTIAL chapters, exactly which sub-topics were already covered
+        (pulled from Plan.ai_response history, since Task only stores free text)
+      - real backlog items (from the Backlog model, not a stub)
+      - yesterday's plan + which of its tasks were left incomplete
+    The prompt is written in first person ("I am ...") per product requirement,
+    but every field is still real, structured data - not vibes.
     """
-    
     def __init__(self):
         self.api_key = settings.GEMINI_API_KEY
         self.mock_mode = getattr(settings, 'AI_MOCK_MODE', False)
-        print("=============")
-        print(self.api_key)
-        print("=============")
-        
+        self.model_name = getattr(settings, 'GEMINI_MODEL_NAME', 'gemma-4-31b-it')
+
         if not self.mock_mode and self.api_key:
             try:
-                genai.configure(api_key=self.api_key)
-                self.model = genai.GenerativeModel('gemini-1.5-flash')
-                logger.info("Gemini API initialized successfully")
+                self.client = genai.Client(api_key=self.api_key)
+                self.model_available = True
+                logger.info("Gemini API client initialized successfully")
             except Exception as e:
-                logger.error(f"Failed to initialize Gemini: {e}")
-                self.model = None
+                logger.error(f"Failed to initialize Gemini client: {e}")
+                self.client = None
+                self.model_available = False
                 self.mock_mode = True
         else:
-            self.model = None
-            if self.mock_mode:
-                logger.info("Gemini API in mock mode")
-            else:
+            self.client = None
+            self.model_available = False
+            if not self.mock_mode:
                 logger.warning("No Gemini API key found. Using mock mode.")
-    
-    def generate_plan(self, user_profile, plan, progress_data, pending_tasks=None, backlogs=None, history=None):
+
+    # ------------------------------------------------------------------
+    # PUBLIC ENTRY POINT
+    # ------------------------------------------------------------------
+
+    def generate_plan(self, user_profile, plan, chapter_progress, backlog_items=None,
+                       yesterday_summary=None, mood=None, adjusted_hours=None):
         """
-        Generate a study plan using Gemini API
+        chapter_progress: list of dicts, one per subject, from the views-side helper:
+            [{'subject': 'Physics', 'chapters': [
+                {'name': 'Kinematics', 'order': 2, 'status': 'Partial',
+                 'covered_sub_topics': ['Projectile motion', 'Relative velocity']},
+                ...
+            ]}, ...]
+        backlog_items: list of dicts from the real Backlog model:
+            [{'subject':.., 'chapter':.., 'priority':.., 'reason':..}, ...]
+        yesterday_summary: dict or None:
+            {'plan_name':.., 'total_hours':.., 'tasks': [
+                {'title':.., 'subject':.., 'chapter':.., 'hours':.., 'completed': bool}
+            ]}
         """
-        # 1. Build the prompt
-        prompt = self._build_prompt(user_profile, plan, progress_data, pending_tasks, backlogs, history)
-        
-        # Print the prompt for debugging
-        print("\n" + "="*80)
-        print("📝 PROMPT SENT TO GEMINI:")
-        print("="*80)
+        prompt = self._build_prompt(
+            user_profile, plan, chapter_progress,
+            backlog_items or [], yesterday_summary, mood, adjusted_hours
+        )
+
+        print("\n" + "=" * 80)
+        print("PROMPT SENT TO GEMINI:")
+        print("=" * 80)
         print(prompt)
-        print("="*80 + "\n")
-        
-        # 2. Get AI response
-        if self.mock_mode or not self.model:
-            ai_response = self._mock_response(plan, progress_data, user_profile)
-            # Mock response returns dict, so we don't need to parse it
-            parsed_response = ai_response
+        print("=" * 80 + "\n")
+
+        if self.mock_mode or not self.model_available:
+            print("Using mock response (API not available)")
+            parsed_response = self._mock_response(plan, user_profile)
         else:
-            ai_response_text = self._call_gemini(prompt)
-            # Parse the text response
+            print("Calling Gemma API...")
+            ai_response_text = self._call_gemma(prompt)
             parsed_response = self._parse_response(ai_response_text)
-        
-        # Print the parsed response for debugging
-        print("\n" + "="*80)
-        print("📋 PARSED RESPONSE:")
-        print("="*80)
+            if parsed_response is None:
+                parsed_response = self._mock_response(plan, user_profile)
+
+        print("\n" + "=" * 80)
+        print("PARSED RESPONSE:")
+        print("=" * 80)
         print(json.dumps(parsed_response, indent=2))
-        print("="*80 + "\n")
-        
+        print("=" * 80 + "\n")
+
         return parsed_response
-    
-    def _build_prompt(self, user_profile, plan, progress_data, pending_tasks=None, backlogs=None, history=None):
-        """
-        Build the AI prompt with all user data
-        """
-        # Get user details
+
+    def _call_gemma(self, prompt):
+        try:
+            response = self.client.models.generate_content(
+                model=self.model_name,
+                contents=prompt,
+            )
+            return response.text
+        except Exception as e:
+            logger.error(f"Gemini API error: {e}")
+            return None
+
+    def _build_prompt(self, user_profile, plan, chapter_progress, backlog_items,
+                       yesterday_summary, mood, adjusted_hours):
         user_name = user_profile.full_name or "Student"
-        target_exam = user_profile.get_target_examination_display()
         academic_status = user_profile.get_academic_status_display()
+        exam_name = user_profile.get_target_examination_display()
         study_hours_base = float(user_profile.study_hours or 4.0)
-        
-        # Get coaching data
-        coaching_data = self._get_coaching_data(user_profile)
-        
-        # Get exam date
+
+        coaching_line = "self-study, no coaching institute"
+        if user_profile.has_coaching:
+            batch = user_profile.get_coaching_batch_display() if user_profile.coaching_batch else "an unspecified batch"
+            coaching_line = f"a student at {user_profile.get_coaching_name_display()}, attending {batch}"
+
         today = date.today()
         exam_date = user_profile.expected_exam_date
-        days_remaining = (exam_date - today).days if exam_date else 0
-        
-        # Mood data
-        mood = plan.mood_at_creation or "NEUTRAL"
+        days_remaining = max(0, (exam_date - today).days) if exam_date else None
+
+        mood_display = (mood or plan.mood_at_creation or "NEUTRAL").title()
         energy_level = plan.energy_level or 3
-        total_hours = float(plan.total_study_hours or study_hours_base)
-        
-        # Progress data
-        total_chapters = progress_data.get('total_chapters', 0)
-        completed_chapters = progress_data.get('completed_chapters', 0)
-        weak_subjects = progress_data.get('weak_subjects', [])
-        strong_subjects = progress_data.get('strong_subjects', [])
-        pending_chapters = progress_data.get('pending_chapters', [])
-        
-        # Determine plan type
-        plan_type = "continuation" if pending_tasks and len(pending_tasks) > 0 else "fresh"
-        plan_description = {
-            "continuation": "Continue from previous day's pending tasks",
-            "fresh": "Start fresh with new topics"
-        }.get(plan_type, "fresh")
-        
-        # Check if all chapters are pending
-        total_pending = len(pending_chapters)
-        all_pending = (total_pending == total_chapters and total_chapters > 0)
-        
-        # Get subject progress for display
-        subject_progress = self._get_subject_progress(user_profile)
-        
-        # ============================================================
-        # BUILD THE PROMPT
-        # ============================================================
-        
-        # Section 1: Student Profile
-        coaching_text = "Self-Study (No Coaching)" if not coaching_data['has_coaching'] else f"Coaching: {coaching_data['coaching_display']} ({coaching_data['coaching_batch'] or 'Batch Not Specified'})"
-        
-        prompt = f"""You are an expert academic tutor and study planner for JEE/NEET aspirants. Create a personalized daily study plan.
+        final_hours = float(adjusted_hours if adjusted_hours is not None else (plan.total_study_hours or study_hours_base))
+        practice_hours = round(final_hours * 0.3, 1)
 
-## STUDENT PROFILE
-- Name: {user_name}
-- Target Exam: {target_exam}
-- Academic Status: {academic_status}
-- Days Remaining: {max(0, days_remaining)} days
-- {coaching_text}
-- Base Study Hours: {study_hours_base} hours/day
-- Adjusted Study Hours: {total_hours} hours (adjusted based on mood)
+        progress_lines = []
+        for subj in chapter_progress:
+            progress_lines.append(f"\n{subj['subject']}:")
+            for ch in subj['chapters']:
+                status = ch['status']
+                if status == 'Completed':
+                    progress_lines.append(f"  Ch{ch['order']}. {ch['name']} -- Completed")
+                elif status == 'Partial':
+                    covered = ch.get('covered_sub_topics') or []
+                    if covered:
+                        covered_str = ", ".join(covered[:8])
+                        progress_lines.append(
+                            f"  Ch{ch['order']}. {ch['name']} -- Partial. "
+                            f"Already covered: {covered_str}. Continue from the next uncovered sub-topic, do not repeat these."
+                        )
+                    else:
+                        progress_lines.append(
+                            f"  Ch{ch['order']}. {ch['name']} -- Partial (some progress made, exact sub-topics not recorded; "
+                            f"do a brief 5-minute recap before continuing, don't re-teach from zero)."
+                        )
+                else:
+                    progress_lines.append(f"  Ch{ch['order']}. {ch['name']} -- Not Started")
 
-## MOOD & ENERGY
-- Mood Today: {mood}
-- Energy Level: {energy_level}/5
-- Plan Type: {plan_type} - {plan_description}
+        progress_table = "\n".join(progress_lines) if progress_lines else "No chapters recorded yet."
 
-## CURRENT PROGRESS
-- Total Chapters: {total_chapters}
-- Completed Chapters: {completed_chapters}
-- Completion Rate: {round(completed_chapters/total_chapters*100, 1) if total_chapters > 0 else 0}%
-
-### Subject-wise Progress:
-"""
-        
-        for subject in subject_progress:
-            bar = self._create_progress_bar(subject['percentage'])
-            status = "✅" if subject['percentage'] >= 100 else "🔴" if subject['percentage'] < 40 else "📝"
-            prompt += f"- {subject['icon']} {subject['name']}: {subject['percentage']}% {bar} ({subject['completed']}/{subject['total']}) {status}\n"
-        
-        prompt += f"""
-### Weak Subjects (Need more focus):
-{', '.join(weak_subjects[:3]) if weak_subjects else 'None specified'}
-
-### Strong Subjects (Can review quickly):
-{', '.join(strong_subjects[:3]) if strong_subjects else 'None specified'}
-"""
-        
-        # Section 2: Pending Chapters
-        if all_pending:
-            prompt += f"""
-## PENDING CHAPTERS
-⚠️ ALL {total_chapters} chapters across all subjects are pending.
-
-📌 RECOMMENDED STRATEGY:
-- Start with foundational topics in each subject
-- Build basics before moving to advanced topics
-- One chapter per subject per day (max 3 chapters total)
-- Focus on understanding concepts, not speed
-"""
-        elif pending_chapters:
-            prompt += f"""
-## PENDING CHAPTERS
-"""
-            for ch in pending_chapters[:10]:
-                prompt += f"- {ch.get('subject', 'Unknown')}: {ch.get('name', 'Unnamed')}\n"
-            if len(pending_chapters) > 10:
-                prompt += f"... and {len(pending_chapters) - 10} more chapters\n"
+        if backlog_items:
+            backlog_lines = []
+            for b in backlog_items[:8]:
+                reason = f" -- reason: {b['reason']}" if b.get('reason') else ""
+                backlog_lines.append(f"  - {b['subject']}: {b['chapter']} (priority: {b['priority']}){reason}")
+            if len(backlog_items) > 8:
+                backlog_lines.append(f"  ... and {len(backlog_items) - 8} more backlog items")
+            backlog_table = "\n".join(backlog_lines)
         else:
-            prompt += """
-## PENDING CHAPTERS
-✅ All chapters completed! Time for revision.
-"""
-        
-        # Section 3: Backlogs
-        if backlogs and len(backlogs) > 0:
-            prompt += f"""
-## BACKLOGS (DO NOT include these topics in today's plan)
-Avoid these topics today as they are already in backlog:
-"""
-            for b in backlogs[:5]:
-                if hasattr(b, 'title'):
-                    prompt += f"- {b.title}\n"
-                elif isinstance(b, dict):
-                    prompt += f"- {b.get('title', 'Unknown')}\n"
-            if len(backlogs) > 5:
-                prompt += f"... and {len(backlogs) - 5} more\n"
-        
-        # Section 4: Pending Tasks
-        if pending_tasks and len(pending_tasks) > 0:
-            prompt += f"""
-## PENDING TASKS (Carry Over from Previous Day)
-You MUST include these tasks in today's plan:
-"""
-            for idx, task in enumerate(pending_tasks[:5], 1):
-                prompt += f"{idx}. {task.title} ({task.subject}, {float(task.estimated_hours)}h)\n"
-            if len(pending_tasks) > 5:
-                prompt += f"... and {len(pending_tasks) - 5} more\n"
-        
-        # Section 5: History
-        if history and len(history) > 0:
-            prompt += f"""
-## RECENT STUDY HISTORY (Last {min(len(history), 7)} days)
-"""
-            for h in history[:7]:
-                if hasattr(h, 'date') and hasattr(h, 'completion_percentage'):
-                    date_str = h.date.strftime('%b %d') if hasattr(h.date, 'strftime') else str(h.date)
-                    prompt += f"- {date_str}: {h.completion_percentage}% completion\n"
-                elif isinstance(h, dict):
-                    date_str = h.get('date', 'Unknown')
-                    prompt += f"- {date_str}: {h.get('completion_percentage', 0)}%\n"
-        
-        # Section 6: Coaching Instructions
-        if coaching_data['has_coaching']:
-            prompt += f"""
-## COACHING-SPECIFIC INSTRUCTIONS
-- Primary Study Material: Coaching modules, class notes, and DPPs
-- Practice Source: Coaching DPPs and module problems
-- Revision: Coaching notes and important questions
-- Include 2-3 tasks from coaching material
-- Allocate time for solving coaching's DPPs
-- Review topics covered in coaching classes
-- Note doubts for next coaching class
-"""
+            backlog_table = "  No open backlog items."
+
+        if yesterday_summary and yesterday_summary.get('tasks'):
+            y_tasks = yesterday_summary['tasks']
+            incomplete = [t for t in y_tasks if not t.get('completed')]
+            yesterday_lines = [
+                f"Yesterday's plan: \"{yesterday_summary.get('plan_name', 'Untitled Plan')}\" "
+                f"({yesterday_summary.get('total_hours', 0)}h planned)"
+            ]
+            for t in y_tasks:
+                mark = "done" if t.get('completed') else "NOT done"
+                yesterday_lines.append(f"  - {t['subject']} / {t['chapter']}: {t['title']} ({t['hours']}h) -- {mark}")
+            if incomplete:
+                yesterday_lines.append(
+                    f"\n{len(incomplete)} task(s) from yesterday are unfinished and MUST be carried over "
+                    f"into today's plan (either completed or explicitly rescheduled with a stated reason)."
+                )
+            yesterday_block = "\n".join(yesterday_lines)
         else:
-            prompt += """
-## SELF-STUDY INSTRUCTIONS
-- Primary Study Material: NCERT textbooks
-- Practice Source: NCERT back exercises, reference books
-- Recommended Books:
-  - Physics: HC Verma, DC Pandey
-  - Chemistry: OP Tandon, NCERT
-  - Mathematics: RD Sharma, Cengage
-- Start with NCERT (read thoroughly)
-- Complete NCERT back exercises
-- Move to reference book problems
-- Create self-notes for revision
-- Practice previous year questions
+            yesterday_block = "No plan was recorded for yesterday (fresh start or first day)."
+
+        days_remaining_str = f"{days_remaining} days" if days_remaining is not None else "an unspecified number of days"
+
+        narrative = f"""I am {user_name}, a {academic_status} student preparing for {exam_name}. I am {coaching_line}. I have decided to study {study_hours_base} hours every day, and my exam has {days_remaining_str} left.
+
+Here is my current chapter-wise progress across all subjects, in syllabus order:
+{progress_table}
+
+Here are my current backlog items (topics I fell behind on and still owe myself):
+{backlog_table}
+
+{yesterday_block}
+
+Today I am feeling {mood_display}, with an energy level of {energy_level}/5. Based on this, my study hours for today have been adjusted to {final_hours} hours (of which about {practice_hours} hours should be practice, not just reading or watching).
+
+I want to go chapter-wise and study as deeply as the {days_remaining_str} remaining allow. For every "Not Started" or "Partial" chapter, start from the fundamentals -- do not assume prior knowledge I haven't demonstrated. For "Partial" chapters, continue exactly from where I left off using the sub-topics already covered above; do not repeat them and do not skip ahead past what's unfinished.
 """
 
-        # Section 7: Instructions
-        mood_instructions = {
-            'FOCUSED': 'Challenge with difficult topics and practice problems',
-            'MOTIVATED': 'Include ambitious goals and extra practice',
-            'NEUTRAL': 'Balanced plan with moderate difficulty',
-            'BURNT_OUT': 'Light topics, more breaks, shorter sessions',
-            'ANXIOUS': 'Easy topics, confidence-building tasks'
-        }
-        mood_instruction = mood_instructions.get(mood, 'Balanced approach')
+        strict_rules = f"""
+## STRICT RULES (must follow -- these override soft preferences below)
+1. CONTINUITY: For any chapter marked "Partial" above, the next task for that chapter must resume from the sub-topic immediately after the last one listed as covered. Never restart a partial chapter from its introduction, and never re-list an already-covered sub-topic as a new task.
+2. SEQUENCING: Within a subject, do not introduce a new "Not Started" chapter with a LEARN task while an earlier-numbered chapter in that subject is still "Not Started" or "Partial", unless that earlier chapter is already deprioritized as a backlog item.
+3. CARRY-OVER: Any task marked "NOT done" from yesterday must appear in today's plan again (same chapter/sub-topic), unless it now conflicts with a higher-priority backlog item -- in that case explain the trade-off in "mood_note".
+4. DEPTH: Every LEARN or REVISE task must list at least 3 concrete sub_topics -- real concepts within that chapter, not generic labels like "Basics" or "Introduction".
+5. BACKLOG PRIORITY: If backlog items exist, include at least one task addressing the highest-priority backlog item today, unless total_hours doesn't allow it -- then explain the trade-off in "mood_note".
+6. TIME REALISM: Every task's "hours" must be an achievable estimate for its stated sub_topics given {final_hours} total hours today -- do not compress unrelated sub-topics into an unrealistically short task just to fit the schedule.
+7. Total hours across all tasks must sum to approximately {final_hours} (+/- 0.2).
 
-        # Calculate practice hours
-        practice_hours = total_hours * 0.3
+## GUIDANCE
+- Tasks should be 30-90 minutes each; insert a 10-minute break after every 2 tasks.
+- Energy level {energy_level}/5 -> {'push harder / harder difficulty' if energy_level >= 4 else 'moderate pace' if energy_level >= 3 else 'lighter pace, more encouragement'}.
+- Prefer finishing an in-progress chapter over starting a new one, all else equal.
 
-        prompt += f"""
-## INSTRUCTIONS
-1. Total study time: {total_hours} hours for today
-2. Practice time: {practice_hours:.1f} hours
-3. Mood-based approach: {mood_instruction}
-4. Tasks should be 30-90 minutes each
-5. Include 10-minute breaks after every 2 tasks
-6. {'Prioritize pending tasks first' if pending_tasks else 'Focus on weak subjects'}
-7. {'Avoid backlog topics' if backlogs else ''}
-8. Energy level {energy_level}/5 - {'Challenging' if energy_level >= 4 else 'Moderate' if energy_level >= 3 else 'Light'}
-9. If all sub-topics completed → mark chapter as COMPLETED
-10. Assign realistic time based on topic difficulty
-
-## RESPONSE FORMAT (JSON ONLY)
-Return ONLY valid JSON with this exact structure. No markdown, no explanation.
-
+## RESPONSE FORMAT (JSON ONLY -- no markdown, no prose before/after)
 {{
-    "plan_name": "Study Plan - [Date]",
-    "mood_note": "Brief note about how the plan adapts to the mood",
+    "plan_name": "Study Plan - {date.today().strftime('%b %d, %Y')}",
+    "mood_note": "Brief note on how the plan adapts to today's mood/energy, and any backlog/carry-over trade-offs made",
     "tasks": [
         {{
-            "title": "Task title (clear and specific)",
-            "description": "Detailed description of what to study and materials to use",
+            "title": "Clear, specific task title naming the exact chapter",
+            "description": "What to study, and which materials to use",
             "subject": "Subject name",
-            "chapter": "Specific chapter/topic name",
-            "sub_topics": ["Subtopic 1", "Subtopic 2"],
+            "chapter": "Exact chapter name matching the progress table above",
+            "sub_topics": ["Concrete sub-topic 1", "Concrete sub-topic 2", "Concrete sub-topic 3"],
             "hours": 1.0,
             "difficulty": "EASY|MEDIUM|HARD",
             "priority": "HIGH|MEDIUM|LOW",
-            "type": "LEARN|PRACTICE|REVISE|REVIEW"
+            "type": "LEARN|PRACTICE|REVISE|REVIEW",
+            "is_carry_over": false,
+            "is_backlog": false
         }}
     ],
-    "total_hours": {total_hours},
+    "total_hours": {final_hours},
     "breakdown": {{
-        "subject_breakdown": {{
-            "Mathematics": 2.0,
-            "Physics": 2.0,
-            "Chemistry": 1.0
-        }},
+        "subject_breakdown": {{"Mathematics": 2.0, "Physics": 2.0, "Chemistry": 1.0}},
         "study_tips": ["Tip 1", "Tip 2", "Tip 3"],
         "break_schedule": "Recommended break timing"
     }}
 }}
-
-Generate a realistic, achievable, and personalized study plan for today.
 """
-        return prompt
 
-    def _get_coaching_data(self, user_profile):
-        """Get coaching data from user profile"""
-        coaching_display = {
-            'physicswallah': 'PhysicsWallah',
-            'resonance': 'Resonance',
-            'allen': 'Allen',
-            'akash': 'Akash',
-            'unacademy': 'Unacademy',
-        }
-        
-        return {
-            'has_coaching': user_profile.has_coaching if user_profile else False,
-            'coaching_name': user_profile.coaching_name if user_profile else None,
-            'coaching_display': coaching_display.get(user_profile.coaching_name, 'Coaching') if user_profile and user_profile.has_coaching else None,
-            'coaching_batch': user_profile.coaching_batch if user_profile else None,
-        }
-
-    def _get_subject_progress(self, user_profile):
-        """Get subject-wise progress for the user"""
-        user = user_profile.user
-        
-        # Determine exam prefix
-        exam_prefix = 'JEE'
-        if user_profile.target_examination:
-            exam_prefix = user_profile.target_examination.split('_')[0].upper()
-        
-        # Get subjects
-        subjects = Subject.objects.filter(
-            models.Q(exam_type='BOTH') | models.Q(exam_type=exam_prefix)
-        ).order_by('display_order')
-        
-        subject_data = []
-        
-        for subject in subjects:
-            chapters = Chapter.objects.filter(subject=subject)
-            total = chapters.count()
-            
-            if total == 0:
-                continue
-                
-            completed = UserChapterProgress.objects.filter(
-                user=user,
-                chapter__in=chapters,
-                status='Completed'
-            ).count()
-            
-            percentage = round((completed / total * 100), 1)
-            
-            subject_data.append({
-                'name': subject.name,
-                'icon': subject.icon or '📚',
-                'total': total,
-                'completed': completed,
-                'percentage': percentage,
-            })
-        
-        return subject_data
-
-    def _create_progress_bar(self, percentage):
-        """Create visual progress bar"""
-        filled = int(percentage / 10)
-        empty = 10 - filled
-        return "█" * filled + "░" * empty
-
-    def _call_gemini(self, prompt):
-        """Call Gemini API with the prompt"""
-        try:
-            generation_config = {
-                "temperature": 0.7,
-                "top_p": 0.95,
-                "max_output_tokens": 2000,
-            }
-            
-            response = self.model.generate_content(
-                prompt,
-                generation_config=generation_config
-            )
-            
-            return response.text
-            
-        except Exception as e:
-            logger.error(f"Gemini API error: {e}")
-            # Return mock response as dict (not text)
-            return self._mock_response(None, None, None)
+        return narrative + strict_rules
 
     def _parse_response(self, response_text):
-        """
-        Parse Gemini response and extract JSON.
-        Handles both string and dict responses.
-        """
-        # If response is already a dict, return it directly
-        if isinstance(response_text, dict):
-            return response_text
-        
-        # If response is None or empty
         if not response_text:
-            return self._mock_response(None, None, None)
-        
+            return None
         try:
-            # Clean the response
             text = str(response_text).strip()
-            
-            # Remove markdown code blocks if present
             if "```json" in text:
                 text = text.split("```json")[1].split("```")[0].strip()
             elif "```" in text:
                 text = text.split("```")[1].split("```")[0].strip()
-            
-            # Parse JSON
             data = json.loads(text)
-            
-            # Validate required fields
-            if 'tasks' not in data:
-                raise ValueError("Missing 'tasks' field in response")
-            
             if not data.get('tasks'):
                 raise ValueError("No tasks in response")
-            
             return data
-            
-        except json.JSONDecodeError as e:
-            logger.error(f"JSON parse error: {e}")
-            logger.error(f"Response: {response_text}")
-            return self._mock_response(None, None, None)
         except Exception as e:
             logger.error(f"Parse error: {e}")
-            return self._mock_response(None, None, None)
+            return None
 
-    def _mock_response(self, plan, progress_data, user_profile):
-        """Mock response for testing without API"""
+    def _mock_response(self, plan, user_profile):
         total_hours = float(plan.total_study_hours) if plan and plan.total_study_hours else 4.0
         mood = plan.mood_at_creation if plan else "NEUTRAL"
-        
-        # Determine task difficulty based on mood
-        difficulty_map = {
-            'FOCUSED': 'HARD',
-            'MOTIVATED': 'HARD',
-            'NEUTRAL': 'MEDIUM',
-            'BURNT_OUT': 'EASY',
-            'ANXIOUS': 'EASY'
-        }
-        difficulty = difficulty_map.get(mood, 'MEDIUM')
-        
-        # Determine subjects based on exam
-        exam = "JEE"
-        if user_profile and user_profile.target_examination:
-            exam = user_profile.target_examination
-        elif plan and plan.user:
-            exam = plan.user.target_examination or 'jee_2027'
-        
-        if 'neet' in exam.lower():
-            subjects = ['Biology', 'Chemistry', 'Physics']
-        else:
-            subjects = ['Mathematics', 'Physics', 'Chemistry']
-        
-        # Get coaching status
-        has_coaching = user_profile.has_coaching if user_profile else False
-        material_text = "coaching modules and DPPs" if has_coaching else "NCERT and reference books"
-        
-        # Generate tasks
+        exam = user_profile.target_examination if user_profile else 'jee_2027'
+        subjects = ['Biology', 'Chemistry', 'Physics'] if 'neet' in (exam or '').lower() else ['Mathematics', 'Physics', 'Chemistry']
+
         tasks = []
-        hours_per_task = 1.0
-        num_tasks = int(total_hours / hours_per_task)
-        remaining = total_hours - (num_tasks * hours_per_task)
-        
+        num_tasks = max(1, int(total_hours))
         for i in range(num_tasks):
             subject = subjects[i % len(subjects)]
-            chapter_num = i + 1
             tasks.append({
-                'title': f"Study {subject} - Chapter {chapter_num}",
-                'description': f"Study {subject} from {material_text}. Complete practice problems.",
+                'title': f"Study {subject} - Chapter {i + 1}",
+                'description': f"Study {subject}, next pending chapter.",
                 'subject': subject,
-                'chapter': f"Chapter {chapter_num}",
-                'sub_topics': [f"Topic {chapter_num}.1", f"Topic {chapter_num}.2"],
-                'hours': hours_per_task,
-                'difficulty': difficulty,
+                'chapter': f"Chapter {i + 1}",
+                'sub_topics': [f"Topic {i + 1}.1", f"Topic {i + 1}.2", f"Topic {i + 1}.3"],
+                'hours': 1.0,
+                'difficulty': 'MEDIUM',
                 'priority': 'HIGH' if i < 2 else 'MEDIUM',
-                'type': 'LEARN' if i % 2 == 0 else 'PRACTICE'
+                'type': 'LEARN',
+                'is_carry_over': False,
+                'is_backlog': False,
             })
-        
-        if remaining > 0:
-            subject = subjects[0]
-            tasks.append({
-                'title': f"Extra {subject} Practice",
-                'description': f"Additional practice from {material_text}",
-                'subject': subject,
-                'chapter': "Practice Session",
-                'sub_topics': ["Mixed Problems"],
-                'hours': round(remaining, 1),
-                'difficulty': difficulty,
-                'priority': 'MEDIUM',
-                'type': 'PRACTICE'
-            })
-        
-        # Subject breakdown
-        subject_breakdown = {}
-        for task in tasks:
-            subject_breakdown[task['subject']] = subject_breakdown.get(task['subject'], 0) + task['hours']
-        
-        study_tips = [
-            'Take a 10-minute break every hour',
-            'Review difficult concepts twice',
-            'Stay hydrated during study sessions'
-        ]
-        
-        if has_coaching:
-            study_tips.append('Review coaching notes before starting')
-            study_tips.append('Complete DPPs on time')
-        else:
-            study_tips.append('Read NCERT thoroughly')
-            study_tips.append('Start with easy problems, increase difficulty gradually')
-        
+
         return {
             'plan_name': f"Study Plan - {date.today().strftime('%b %d, %Y')}",
-            'mood_note': f"Plan adjusted for {mood} mood (Energy: {plan.energy_level if plan else 3}/5)",
+            'mood_note': f"Mock plan for {mood} mood.",
             'tasks': tasks,
             'total_hours': total_hours,
             'breakdown': {
-                'subject_breakdown': subject_breakdown,
-                'study_tips': study_tips,
-                'break_schedule': 'Study 60min → Break 10min → Study 60min → Break 10min → Study 30min'
+                'subject_breakdown': {s: round(total_hours / len(subjects), 1) for s in subjects},
+                'study_tips': ['Take breaks', 'Stay hydrated', 'Review before sleeping'],
+                'break_schedule': 'Study 60min -> Break 10min',
             }
         }
