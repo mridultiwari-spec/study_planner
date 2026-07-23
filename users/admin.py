@@ -1,13 +1,20 @@
+# users/admin.py
+
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 from django.utils.translation import gettext_lazy as _
 from django.utils.html import format_html
 from .models import (
     CustomUser, UserProfile, Subject, Chapter, UserChapterProgress,
+    ChapterSubTopic, UserSubTopicProgress, DailyHistory,
     Plan, Task, Backlog, MoodChoices, PlanStatusChoices,
     TaskStatusChoices, BacklogPriorityChoices, BacklogStatusChoices
 )
 
+
+# ============================================================
+# CUSTOM USER ADMIN
+# ============================================================
 
 @admin.register(CustomUser)
 class CustomUserAdmin(UserAdmin):
@@ -93,6 +100,10 @@ class CustomUserAdmin(UserAdmin):
         'last_login'
     )
 
+
+# ============================================================
+# USER PROFILE ADMIN
+# ============================================================
 
 @admin.register(UserProfile)
 class UserProfileAdmin(admin.ModelAdmin):
@@ -187,27 +198,88 @@ class UserProfileAdmin(admin.ModelAdmin):
     has_profile_image.short_description = 'Has Image'
 
 
+# ============================================================
+# SUBJECT ADMIN
+# ============================================================
+
 @admin.register(Subject)
 class SubjectAdmin(admin.ModelAdmin):
     """
     Subject Admin Configuration
     """
-    list_display = ['id', 'name', 'exam_type', 'icon', 'display_order']
+    list_display = ['id', 'name', 'exam_type', 'icon', 'display_order', 'created_at']
     list_filter = ['exam_type']
     search_fields = ['name']
     ordering = ['display_order']
+    readonly_fields = ['created_at', 'updated_at']
 
+
+# ============================================================
+# CHAPTER ADMIN
+# ============================================================
 
 @admin.register(Chapter)
 class ChapterAdmin(admin.ModelAdmin):
     """
     Chapter Admin Configuration
     """
-    list_display = ['id', 'name', 'subject', 'difficulty', 'weightage_percent', 'display_order']
+    list_display = ['id', 'name', 'subject', 'difficulty', 'weightage_percent', 'display_order', 'created_at']
     list_filter = ['subject', 'difficulty']
-    search_fields = ['name']
+    search_fields = ['name', 'subject__name']
     ordering = ['subject__display_order', 'display_order']
+    readonly_fields = ['created_at', 'updated_at']
+    
+    fieldsets = (
+        ('Chapter Information', {
+            'fields': ('subject', 'name', 'display_order')
+        }),
+        ('Difficulty & Weightage', {
+            'fields': ('difficulty', 'weightage_percent')
+        }),
+        ('Timestamps', {
+            'fields': ('created_at', 'updated_at'),
+            'classes': ('collapse',)
+        }),
+    )
 
+
+# ============================================================
+# CHAPTER SUB-TOPIC ADMIN
+# ============================================================
+
+@admin.register(ChapterSubTopic)
+class ChapterSubTopicAdmin(admin.ModelAdmin):
+    """
+    Chapter Sub-Topic Admin Configuration
+    """
+    list_display = ['id', 'name', 'chapter', 'order', 'difficulty', 'estimated_hours', 'created_at']
+    list_filter = ['chapter__subject', 'difficulty', 'chapter']
+    search_fields = ['name', 'chapter__name', 'chapter__subject__name']
+    ordering = ['chapter', 'order']
+    readonly_fields = ['created_at', 'updated_at']
+    filter_horizontal = ['prerequisites']
+    
+    fieldsets = (
+        ('Sub-Topic Information', {
+            'fields': ('chapter', 'name', 'description', 'order')
+        }),
+        ('Difficulty & Time', {
+            'fields': ('difficulty', 'estimated_hours')
+        }),
+        ('Prerequisites', {
+            'fields': ('prerequisites',),
+            'classes': ('collapse',)
+        }),
+        ('Timestamps', {
+            'fields': ('created_at', 'updated_at'),
+            'classes': ('collapse',)
+        }),
+    )
+
+
+# ============================================================
+# USER CHAPTER PROGRESS ADMIN
+# ============================================================
 
 @admin.register(UserChapterProgress)
 class UserChapterProgressAdmin(admin.ModelAdmin):
@@ -219,8 +291,90 @@ class UserChapterProgressAdmin(admin.ModelAdmin):
     search_fields = ['user__email', 'chapter__name']
     ordering = ['-updated_at']
     raw_id_fields = ['user', 'chapter']
+    readonly_fields = ['created_at', 'updated_at', 'completed_at']
+    
+    fieldsets = (
+        ('User & Chapter', {
+            'fields': ('user', 'chapter')
+        }),
+        ('Progress', {
+            'fields': ('status', 'completed_at')
+        }),
+        ('Timestamps', {
+            'fields': ('created_at', 'updated_at'),
+            'classes': ('collapse',)
+        }),
+    )
 
 
+# ============================================================
+# USER SUB-TOPIC PROGRESS ADMIN (FIXED)
+# ============================================================
+
+@admin.register(UserSubTopicProgress)
+class UserSubTopicProgressAdmin(admin.ModelAdmin):
+    """
+    User Sub-Topic Progress Admin Configuration
+    """
+    list_display = ['id', 'user', 'sub_topic', 'status', 'completed_at', 'last_studied_at']
+    list_filter = ['status', 'sub_topic__chapter__subject']
+    search_fields = ['user__email', 'sub_topic__name', 'sub_topic__chapter__name']
+    ordering = ['-last_studied_at']
+    raw_id_fields = ['user', 'sub_topic']
+    # ✅ FIXED: Only use fields that exist in the model
+    readonly_fields = ['completed_at', 'last_studied_at']
+    
+    fieldsets = (
+        ('User & Sub-Topic', {
+            'fields': ('user', 'sub_topic')
+        }),
+        ('Progress', {
+            'fields': ('status', 'completed_at', 'notes')
+        }),
+        ('Timestamps', {
+            'fields': ('last_studied_at',),
+            'classes': ('collapse',)
+        }),
+    )
+
+
+# ============================================================
+# DAILY HISTORY ADMIN
+# ============================================================
+
+@admin.register(DailyHistory)
+class DailyHistoryAdmin(admin.ModelAdmin):
+    """
+    Daily History Admin Configuration
+    """
+    list_display = ['id', 'user', 'entry_date', 'mood', 'total_tasks', 'completed_tasks', 
+                    'completion_percentage', 'total_hours', 'created_at']
+    list_filter = ['entry_date', 'mood']
+    search_fields = ['user__user__email', 'user__first_name', 'user__last_name']
+    ordering = ['-entry_date']
+    readonly_fields = ['created_at', 'updated_at', 'data']
+    
+    fieldsets = (
+        ('User & Date', {
+            'fields': ('user', 'entry_date')
+        }),
+        ('Summary', {
+            'fields': ('mood', 'total_tasks', 'completed_tasks', 'completion_percentage', 'total_hours')
+        }),
+        ('Full Data (JSON)', {
+            'fields': ('data',),
+            'classes': ('collapse',)
+        }),
+        ('Timestamps', {
+            'fields': ('created_at', 'updated_at'),
+            'classes': ('collapse',)
+        }),
+    )
+
+
+# ============================================================
+# PLAN ADMIN
+# ============================================================
 
 @admin.register(Plan)
 class PlanAdmin(admin.ModelAdmin):
@@ -282,13 +436,17 @@ class PlanAdmin(admin.ModelAdmin):
     completion_percentage_display.short_description = 'Completion'
 
 
+# ============================================================
+# TASK ADMIN
+# ============================================================
+
 @admin.register(Task)
 class TaskAdmin(admin.ModelAdmin):
     """
     Task Admin Configuration
     """
     list_display = [
-        'id', 'title', 'plan', 'subject', 'estimated_hours',
+        'id', 'title', 'plan', 'subject', 'chapter', 'estimated_hours',
         'status', 'due_date', 'is_completed'
     ]
     list_filter = [
@@ -304,7 +462,7 @@ class TaskAdmin(admin.ModelAdmin):
             'fields': ('plan', 'user')
         }),
         ('Task Details', {
-            'fields': ('title', 'description', 'subject', 'chapter')
+            'fields': ('title', 'description', 'subject', 'chapter', 'sub_topic_ids')
         }),
         ('Time Tracking', {
             'fields': ('estimated_hours', 'actual_hours')
@@ -328,6 +486,10 @@ class TaskAdmin(admin.ModelAdmin):
     )
 
 
+# ============================================================
+# BACKLOG ADMIN
+# ============================================================
+
 @admin.register(Backlog)
 class BacklogAdmin(admin.ModelAdmin):
     """
@@ -335,7 +497,7 @@ class BacklogAdmin(admin.ModelAdmin):
     """
     list_display = [
         'id', 'title', 'user', 'subject', 'priority',
-        'status', 'target_date', 'estimated_hours'
+        'status', 'target_date', 'estimated_hours', 'created_date'
     ]
     list_filter = [
         'priority', 'status', 'subject', 'created_date'
@@ -369,3 +531,12 @@ class BacklogAdmin(admin.ModelAdmin):
             'classes': ('collapse',)
         })
     )
+
+
+# ============================================================
+# CUSTOM ADMIN SITE HEADER & TITLE
+# ============================================================
+
+admin.site.site_header = 'MyApp Administration'
+admin.site.site_title = 'MyApp Admin Portal'
+admin.site.index_title = 'Welcome to MyApp Admin Portal'

@@ -612,10 +612,6 @@
                 }
             });
         }
-
-        // ============================================================
-        // MOOD CONFIRMATION (For non-NEUTRAL moods)
-        // ============================================================
         function showMoodConfirmation() {
             const data = selectedMoodData;
 
@@ -678,10 +674,6 @@
             selectedMoodData.choice = choice;
             document.getElementById('confirmChoiceBtn').disabled = false;
         }
-
-        // ============================================================
-        // SUBMIT MOOD CHOICE - Save mood and generate plan
-        // ============================================================
         function submitMoodChoice() {
             if (!selectedMoodData.choice) {
                 showToast('Please select an option.', 'warning');
@@ -693,8 +685,6 @@
             const originalText = btn.innerHTML;
             btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
             btn.disabled = true;
-
-            // Step 1: Save mood with user's choice
             fetch('/plans/save-mood/', {
                 method: 'POST',
                 headers: {
@@ -714,8 +704,6 @@
                 if (data.status === 'success') {
                     showToast('✅ Mood saved! Generating plan...', 'success');
                     closeMoodConfirmation();
-                    
-                    // Step 2: Generate the plan
                     return fetch('/plans/generate/', {
                         method: 'POST',
                         headers: {
@@ -753,10 +741,6 @@
                 }
             });
         }
-
-        // ============================================================
-        // OTHER FUNCTIONS
-        // ============================================================
         function generateFullPlan() {
             const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
             showToast('🔄 Generating your study plan...', 'info');

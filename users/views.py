@@ -15,8 +15,9 @@ import calendar
 from datetime import datetime, date, timedelta
 from .forms import CustomUserCreationForm, UserProfileForm
 from .models import (
-    UserProfile, Subject, Chapter, UserChapterProgress,
-    Plan, Task, Backlog, MoodChoices, PlanStatusChoices
+    UserProfile, Subject, Chapter, UserChapterProgress, ChapterSubTopic,
+    UserSubTopicProgress, DailyHistory, Plan, Task, Backlog, 
+    MoodChoices, PlanStatusChoices
 )
 from .services.gemini_service import GeminiPlanGenerator
 
@@ -816,37 +817,34 @@ def calculate_hours_api(request):
 
 def _get_chapter_progress_table(user, profile, exam_prefix):
     """
-    Build the full, syllabus-ordered, per-subject chapter progress table,
-    including sub-topic-level continuity for Partial chapters (pulled from
-    recent Plan.ai_response history, since Task itself only stores free text).
+    Build the full, syllabus-ordered, per-subject chapter progress table
+    using the new SubTopic tables for accurate sub-topic tracking.
 
     Returns:
         [{'subject': 'Physics', 'chapters': [
             {'name': 'Kinematics', 'order': 2, 'status': 'Partial',
-             'covered_sub_topics': ['Projectile motion', 'Relative velocity']},
+             'covered_sub_topics': ['Projectile motion', 'Relative velocity'],
+             'pending_sub_topics': ['Equations of Motion']},
             ...
         ]}, ...]
     """
     subjects = Subject.objects.filter(
         models.Q(exam_type='BOTH') | models.Q(exam_type=exam_prefix)
-    ).prefetch_related('chapters').order_by('display_order')
+    ).prefetch_related('chapters__sub_topics').order_by('display_order')
 
-    # Recent plans (most recent first) give us a history of AI-generated
-    # sub_topics per chapter -- this is how we know exactly what was already
-    # covered in a "Partial" chapter without needing chat memory.
-    recent_plans = Plan.objects.filter(
-        user=profile, ai_response__isnull=False
-    ).order_by('-plan_date')[:15]
+    # Get sub-topic progress for this user
+    subtopic_progress = UserSubTopicProgress.objects.filter(
+        user=user
+    ).select_related('sub_topic')
 
-    covered_by_chapter = {}  # (subject_name, chapter_name) -> set of sub_topics
-    for p in recent_plans:
-        tasks = (p.ai_response or {}).get('tasks', [])
-        for t in tasks:
-            key = (t.get('subject', ''), t.get('chapter', ''))
-            subs = t.get('sub_topics') or []
-            covered_by_chapter.setdefault(key, set()).update(subs)
+    # Build a map: (sub_topic_id) -> status
+    subtopic_status_map = {
+        progress.sub_topic_id: progress.status
+        for progress in subtopic_progress
+    }
 
-    progress_status_map = dict(
+    # Get chapter status from existing table
+    chapter_status_map = dict(
         UserChapterProgress.objects.filter(user=user).values_list('chapter_id', 'status')
     )
 
@@ -854,24 +852,134 @@ def _get_chapter_progress_table(user, profile, exam_prefix):
     for subject in subjects:
         chapters_out = []
         for chapter in subject.chapters.all().order_by('display_order'):
-            status = progress_status_map.get(chapter.id, 'Not_Started')
-            status_label = {
-                'Not_Started': 'Not Started',
-                'Partial': 'Partial',
-                'Completed': 'Completed',
-            }.get(status, 'Not Started')
-
-            covered = sorted(covered_by_chapter.get((subject.name, chapter.name), set()))
-
+            # Get chapter status
+            chapter_status = chapter_status_map.get(chapter.id, 'Not_Started')
+            
+            # Get all sub-topics for this chapter
+            all_subtopics = chapter.sub_topics.all().order_by('order')
+            
+            # Determine which sub-topics are completed
+            completed_subtopics = []
+            pending_subtopics = []
+            for subtopic in all_subtopics:
+                status = subtopic_status_map.get(subtopic.id, 'NOT_STARTED')
+                if status == 'COMPLETED':
+                    completed_subtopics.append(subtopic.name)
+                elif status in ['NOT_STARTED', 'IN_PROGRESS']:
+                    pending_subtopics.append(subtopic.name)
+            
+            # Determine if chapter should be marked as Partial
+            if chapter_status == 'Not_Started' and completed_subtopics:
+                chapter_status = 'Partial'
+                progress, created = UserChapterProgress.objects.get_or_create(
+                    user=user,
+                    chapter=chapter
+                )
+                if created or progress.status == 'Not_Started':
+                    progress.status = 'Partial'
+                    progress.save()
+            elif chapter_status == 'Completed':
+                # Check if all sub-topics are actually completed
+                total_subtopics = all_subtopics.count()
+                completed_count = len(completed_subtopics)
+                if total_subtopics > 0 and completed_count < total_subtopics:
+                    chapter_status = 'Partial'
+                    progress, created = UserChapterProgress.objects.get_or_create(
+                        user=user,
+                        chapter=chapter
+                    )
+                    progress.status = 'Partial'
+                    progress.save()
+            
             chapters_out.append({
                 'name': chapter.name,
                 'order': chapter.display_order,
-                'status': status_label,
-                'covered_sub_topics': covered,
+                'status': chapter_status,
+                'covered_sub_topics': completed_subtopics[:10],
+                'pending_sub_topics': pending_subtopics[:5],
+                'total_sub_topics': all_subtopics.count(),
+                'completed_sub_topics': len(completed_subtopics),
             })
         result.append({'subject': subject.name, 'chapters': chapters_out})
 
     return result
+
+
+def _filter_pending_chapters(chapter_progress, user):
+    """
+    Filter chapters to only those with pending sub-topics.
+    Returns first 10 chapters with pending sub-topics.
+    """
+    filtered = []
+    total_chapters_added = 0
+    
+    for subj in chapter_progress:
+        subject_chapters = []
+        for ch in subj['chapters']:
+            # Skip completed chapters
+            if ch['status'] == 'Completed':
+                continue
+            
+            # Check if there are any pending sub-topics
+            chapter_obj = Chapter.objects.filter(
+                name=ch['name'],
+                subject__name=subj['subject']
+            ).first()
+            
+            if chapter_obj:
+                all_subtopics = ChapterSubTopic.objects.filter(chapter=chapter_obj)
+                completed_ids = UserSubTopicProgress.objects.filter(
+                    user=user,
+                    sub_topic__in=all_subtopics,
+                    status='COMPLETED'
+                ).values_list('sub_topic_id', flat=True)
+                
+                pending = all_subtopics.exclude(id__in=completed_ids)
+                
+                if pending.exists():
+                    subject_chapters.append(ch)
+            
+            # Limit to first 10 chapters total
+            if len(subject_chapters) >= 10:
+                break
+        
+        if subject_chapters:
+            filtered.append({
+                'subject': subj['subject'],
+                'chapters': subject_chapters
+            })
+            total_chapters_added += len(subject_chapters)
+        
+        # Limit total chapters across all subjects to 10
+        if total_chapters_added >= 10:
+            break
+    
+    return filtered
+
+
+def _get_completed_tasks_summary(plan):
+    """
+    Get summary of completed tasks to preserve.
+    """
+    completed_tasks = Task.objects.filter(plan=plan, is_completed=True)
+    
+    if not completed_tasks.exists():
+        return None
+    
+    return {
+        'count': completed_tasks.count(),
+        'total_hours': sum(float(t.estimated_hours) for t in completed_tasks),
+        'tasks': [
+            {
+                'title': t.title,
+                'subject': t.subject,
+                'chapter': t.chapter,
+                'hours': float(t.estimated_hours),
+                'completed_at': t.completed_date.isoformat() if t.completed_date else None,
+            }
+            for t in completed_tasks
+        ]
+    }
 
 
 def _get_yesterday_summary(profile):
@@ -903,6 +1011,7 @@ def _get_yesterday_summary(profile):
                 'chapter': t.chapter,
                 'hours': float(t.estimated_hours or 0),
                 'completed': t.is_completed,
+                'sub_topic_ids': t.sub_topic_ids,
             }
             for t in tasks
         ],
@@ -938,6 +1047,10 @@ def generate_plan_api(request):
     """
     Generate full plan with AI using Gemini API, based on saved mood/hours,
     real chapter-level progress, real backlogs, and yesterday's carry-over.
+    Now optimized with:
+    - Only pending chapters (max 10)
+    - Preserving completed tasks
+    - Remaining hours calculation
     """
     if request.method != 'POST':
         return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
@@ -963,20 +1076,49 @@ def generate_plan_api(request):
         if profile.target_examination:
             exam_prefix = profile.target_examination.split('_')[0].upper()
 
-        chapter_progress = _get_chapter_progress_table(user, profile, exam_prefix)
+        # ✅ Get completed tasks and hours
+        existing_tasks = Task.objects.filter(plan=plan)
+        completed_tasks = existing_tasks.filter(is_completed=True)
+        completed_hours = sum(float(t.estimated_hours) for t in completed_tasks)
+        
+        # ✅ Calculate remaining hours
+        total_hours = float(plan.total_study_hours)
+        remaining_hours = total_hours - completed_hours
+        
+        # ✅ If remaining_hours <= 0, plan is complete
+        if remaining_hours <= 0.1:
+            plan.status = PlanStatusChoices.COMPLETED
+            plan.save()
+            return JsonResponse({
+                'status': 'success',
+                'message': 'All tasks are completed! 🎉',
+                'plan_id': plan.id,
+                'is_complete': True
+            })
+
+        # ✅ Get only pending chapters (max 10)
+        all_chapter_progress = _get_chapter_progress_table(user, profile, exam_prefix)
+        pending_chapters = _filter_pending_chapters(all_chapter_progress, user)
+
         backlog_items = _get_backlog_items(profile)
         yesterday_summary = _get_yesterday_summary(profile)
+        completed_tasks_summary = _get_completed_tasks_summary(plan)
 
         gemini_generator = GeminiPlanGenerator()
         ai_response = gemini_generator.generate_plan(
             user_profile=profile,
             plan=plan,
-            chapter_progress=chapter_progress,
+            chapter_progress=pending_chapters,  # ✅ Only pending chapters
             backlog_items=backlog_items,
             yesterday_summary=yesterday_summary,
             mood=plan.mood_at_creation,
-            adjusted_hours=float(plan.total_study_hours),
+            adjusted_hours=remaining_hours,  # ✅ Use remaining hours
+            completed_tasks=completed_tasks_summary,  # ✅ Pass completed tasks
+            completed_hours=completed_hours,  # ✅ Pass completed hours
         )
+
+        # ✅ Clear old pending tasks (keep completed ones)
+        existing_tasks.filter(is_completed=False).delete()
 
         plan.ai_generated = True
         plan.ai_response = ai_response
@@ -985,7 +1127,30 @@ def generate_plan_api(request):
 
         tasks_data = ai_response.get('tasks', [])
 
+        # ✅ Create new tasks with remaining hours
         for idx, task_data in enumerate(tasks_data):
+            # Get sub-topic IDs for the sub-topics mentioned in the task
+            subtopic_ids = []
+            subtopic_names = task_data.get('sub_topics', [])
+            chapter_name = task_data.get('chapter', '')
+            subject_name = task_data.get('subject', '')
+            
+            if subtopic_names and chapter_name:
+                try:
+                    chapter = Chapter.objects.get(
+                        name=chapter_name,
+                        subject__name=subject_name
+                    )
+                    for name in subtopic_names:
+                        subtopic = ChapterSubTopic.objects.filter(
+                            chapter=chapter,
+                            name=name
+                        ).first()
+                        if subtopic:
+                            subtopic_ids.append(subtopic.id)
+                except Chapter.DoesNotExist:
+                    pass
+            
             Task.objects.create(
                 plan=plan,
                 user=profile,
@@ -993,6 +1158,7 @@ def generate_plan_api(request):
                 description=task_data.get('description', ''),
                 subject=task_data.get('subject', 'General'),
                 chapter=task_data.get('chapter', ''),
+                sub_topic_ids=subtopic_ids,
                 estimated_hours=task_data.get('hours', 1.0),
                 status='PENDING',
                 due_date=today,
@@ -1006,8 +1172,9 @@ def generate_plan_api(request):
                 }
             )
 
-        plan.remaining_study_hours = float(plan.total_study_hours)
-        plan.completed_study_hours = 0
+        # ✅ Update plan with remaining hours
+        plan.remaining_study_hours = remaining_hours
+        plan.completed_study_hours = completed_hours
         plan.status = PlanStatusChoices.ACTIVE
         plan.save()
 
@@ -1015,7 +1182,9 @@ def generate_plan_api(request):
             'status': 'success',
             'message': 'AI-generated plan created successfully!',
             'plan_id': plan.id,
-            'total_hours': float(plan.total_study_hours),
+            'total_hours': total_hours,
+            'completed_hours': completed_hours,
+            'remaining_hours': remaining_hours,
             'tasks_count': len(tasks_data),
             'ai_response': {
                 'mood_note': ai_response.get('mood_note', ''),

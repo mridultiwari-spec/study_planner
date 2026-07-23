@@ -485,6 +485,227 @@ class UserChapterProgress(models.Model):
             self.completed_at = None
         super().save(*args, **kwargs)
 
+
+# ============================================================
+# ✅ NEW MODELS: Sub-Topics & Progress
+# ============================================================
+
+class ChapterSubTopic(models.Model):
+    """
+    Pre-defined sub-topics for each chapter.
+    This ensures consistent topic coverage across all plan generations.
+    """
+    chapter = models.ForeignKey(
+        Chapter,
+        on_delete=models.CASCADE,
+        related_name='sub_topics',
+        verbose_name=_('Chapter')
+    )
+    
+    name = models.CharField(
+        max_length=200,
+        verbose_name=_('Sub-Topic Name')
+    )
+    
+    description = models.TextField(
+        blank=True,
+        verbose_name=_('Description')
+    )
+    
+    order = models.IntegerField(
+        default=0,
+        verbose_name=_('Display Order')
+    )
+    
+    estimated_hours = models.DecimalField(
+        max_digits=3,
+        decimal_places=1,
+        default=0.5,
+        verbose_name=_('Estimated Hours'),
+        help_text='Average time required to complete this sub-topic'
+    )
+    
+    difficulty = models.CharField(
+        max_length=20,
+        choices=Chapter.DIFFICULTY_CHOICES,
+        default='Medium',
+        verbose_name=_('Difficulty')
+    )
+    
+    prerequisites = models.ManyToManyField(
+        'self',
+        symmetrical=False,
+        blank=True,
+        verbose_name=_('Prerequisites'),
+        help_text='Sub-topics that must be completed before this one'
+    )
+    
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'users_chapter_subtopic'
+        verbose_name = _('Chapter Sub-Topic')
+        verbose_name_plural = _('Chapter Sub-Topics')
+        ordering = ['chapter', 'order']
+        unique_together = ['chapter', 'name']
+    
+    def __str__(self):
+        return f"{self.chapter.name} - {self.name}"
+
+
+class UserSubTopicProgress(models.Model):
+    """
+    Tracks which sub-topics a user has completed.
+    This prevents duplicate tasks and ensures continuity.
+    """
+    STATUS_CHOICES = [
+        ('NOT_STARTED', 'Not Started'),
+        ('IN_PROGRESS', 'In Progress'),
+        ('COMPLETED', 'Completed'),
+        ('SKIPPED', 'Skipped'),
+    ]
+    
+    user = models.ForeignKey(
+        CustomUser,
+        on_delete=models.CASCADE,
+        related_name='subtopic_progress',
+        verbose_name=_('User')
+    )
+    
+    sub_topic = models.ForeignKey(
+        ChapterSubTopic,
+        on_delete=models.CASCADE,
+        verbose_name=_('Sub-Topic')
+    )
+    
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='NOT_STARTED',
+        verbose_name=_('Status')
+    )
+    
+    completed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name=_('Completed At')
+    )
+    
+    last_studied_at = models.DateTimeField(
+        auto_now=True,
+        verbose_name=_('Last Studied At')
+    )
+    
+    notes = models.TextField(
+        blank=True,
+        verbose_name=_('Notes')
+    )
+    
+    class Meta:
+        db_table = 'users_user_subtopic_progress'
+        verbose_name = _('User Sub-Topic Progress')
+        verbose_name_plural = _('User Sub-Topic Progress')
+        ordering = ['user', 'sub_topic__chapter', 'sub_topic__order']
+        unique_together = ['user', 'sub_topic']
+        indexes = [
+            models.Index(fields=['user', 'status']),
+            models.Index(fields=['user', 'sub_topic']),
+        ]
+    
+    def __str__(self):
+        return f"{self.user.email} - {self.sub_topic.name}: {self.status}"
+    
+    def mark_completed(self):
+        """Mark this sub-topic as completed"""
+        self.status = 'COMPLETED'
+        self.completed_at = timezone.now()
+        self.save()
+    
+    def mark_in_progress(self):
+        """Mark this sub-topic as in progress"""
+        self.status = 'IN_PROGRESS'
+        self.save()
+
+
+class DailyHistory(models.Model):
+    """
+    Archives daily tasks history as JSON for easy retrieval.
+    One record per user per day.
+    """
+    user = models.ForeignKey(
+        UserProfile,
+        on_delete=models.CASCADE,
+        related_name='daily_history'
+    )
+    
+    # ✅ Fixed: Use a different field name to avoid shadowing the imported 'date'
+    entry_date = models.DateField(
+        default=date.today,
+        help_text="Date for which this history is stored"
+    )
+    
+    # JSON data containing all daily tasks, mood, completion status
+    data = models.JSONField(
+        default=dict,
+        help_text="JSON containing all daily tasks, mood, completion status"
+    )
+    
+    # Quick lookup fields
+    mood = models.CharField(
+        max_length=20,
+        blank=True,
+        null=True,
+        help_text="Mood of the day (for quick filtering)"
+    )
+    
+    total_tasks = models.IntegerField(
+        default=0,
+        help_text="Total tasks for the day"
+    )
+    
+    completed_tasks = models.IntegerField(
+        default=0,
+        help_text="Number of tasks completed"
+    )
+    
+    completion_percentage = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=0,
+        help_text="Daily completion percentage"
+    )
+    
+    total_hours = models.DecimalField(
+        max_digits=4,
+        decimal_places=1,
+        null=True,
+        blank=True,
+        help_text="Total study hours for the day"
+    )
+    
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'users_daily_history'
+        verbose_name = _('Daily History')
+        verbose_name_plural = _('Daily Histories')
+        unique_together = ['user', 'entry_date']
+        ordering = ['-entry_date']
+        indexes = [
+            models.Index(fields=['user', 'entry_date']),
+            models.Index(fields=['user', 'completion_percentage']),
+        ]
+    
+    def __str__(self):
+        return f"{self.user.full_name} - {self.entry_date} ({self.completion_percentage}%)"
+
+
+# ============================================================
+# EXISTING MODELS (Keep as is)
+# ============================================================
+
 class MoodChoices(models.TextChoices):
     ENERGETIC = 'ENERGETIC', 'Energetic'
     CONFIDENT = 'CONFIDENT', 'Confident'
@@ -702,6 +923,13 @@ class Task(models.Model):
         help_text="Chapter/topic name"
     )
     
+    # ✅ NEW: Store sub-topic IDs associated with this task
+    sub_topic_ids = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="List of sub-topic IDs covered in this task"
+    )
+    
     estimated_hours = models.DecimalField(
         max_digits=4,
         decimal_places=1,
@@ -775,7 +1003,7 @@ class Task(models.Model):
         return f"{self.title} - {self.plan.plan_date}"
     
     def mark_completed(self, actual_hours=None):
-        """Mark task as completed"""
+        """Mark task as completed and update sub-topic progress"""
         self.status = TaskStatusChoices.COMPLETED
         self.is_completed = True
         self.completed_date = timezone.now()
@@ -783,6 +1011,7 @@ class Task(models.Model):
             self.actual_hours = actual_hours
         self.save()
         
+        # Update plan completed hours
         self.plan.completed_study_hours = (
             self.plan.completed_study_hours or 0
         ) + (actual_hours or self.estimated_hours)
@@ -790,6 +1019,65 @@ class Task(models.Model):
             self.plan.total_study_hours - self.plan.completed_study_hours
         )
         self.plan.save()
+        
+        # ✅ Mark all sub-topics in this task as completed
+        for subtopic_id in self.sub_topic_ids:
+            progress, created = UserSubTopicProgress.objects.get_or_create(
+                user=self.user.user,
+                sub_topic_id=subtopic_id,
+                defaults={'status': 'COMPLETED', 'completed_at': timezone.now()}
+            )
+            if not created:
+                progress.status = 'COMPLETED'
+                progress.completed_at = timezone.now()
+                progress.save()
+        
+        # ✅ Check if chapter is fully completed
+        if self.sub_topic_ids:
+            try:
+                from django.db import models as db_models
+                # Get the first sub-topic to find the chapter
+                first_subtopic = ChapterSubTopic.objects.filter(
+                    id=self.sub_topic_ids[0]
+                ).first()
+                if first_subtopic:
+                    self._check_chapter_completion(first_subtopic.chapter)
+            except Exception as e:
+                print(f"Error checking chapter completion: {e}")
+    
+    def _check_chapter_completion(self, chapter):
+        """Check if all sub-topics of a chapter are completed"""
+        all_subtopics = ChapterSubTopic.objects.filter(chapter=chapter)
+        total_count = all_subtopics.count()
+        
+        if total_count == 0:
+            return
+        
+        completed_count = UserSubTopicProgress.objects.filter(
+            user=self.user.user,
+            sub_topic__in=all_subtopics,
+            status='COMPLETED'
+        ).count()
+        
+        if completed_count == total_count:
+            # Mark chapter as completed
+            progress, created = UserChapterProgress.objects.get_or_create(
+                user=self.user.user,
+                chapter=chapter
+            )
+            progress.status = 'Completed'
+            progress.completed_at = timezone.now()
+            progress.save()
+        elif completed_count > 0:
+            # Mark chapter as partial
+            progress, created = UserChapterProgress.objects.get_or_create(
+                user=self.user.user,
+                chapter=chapter
+            )
+            if progress.status != 'Completed':
+                progress.status = 'Partial'
+                progress.save()
+
 
 class Backlog(models.Model):
     """
