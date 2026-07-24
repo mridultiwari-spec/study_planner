@@ -1,8 +1,5 @@
-# users/management/commands/populate_subtopics.py
-
 from django.core.management.base import BaseCommand
 from users.models import Chapter, ChapterSubTopic, Subject
-
 
 class Command(BaseCommand):
     help = 'Populate all sub-topics for all chapters'
@@ -51,10 +48,6 @@ class Command(BaseCommand):
     def _get_all_subtopics(self):
         """Return expanded sub-topics for all chapters - hours removed, let AI decide"""
         return [
-
-            # ============================================================
-            # PHYSICS (Exact matching chapter names from your DB)
-            # ============================================================
 
             # Chapter 1: Kinematics
             ('Kinematics', 'Physics', [

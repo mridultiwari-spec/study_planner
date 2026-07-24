@@ -17,9 +17,120 @@ from .forms import CustomUserCreationForm, UserProfileForm
 from .models import (
     UserProfile, Subject, Chapter, UserChapterProgress, ChapterSubTopic,
     UserSubTopicProgress, DailyHistory, Plan, Task, Backlog, 
-    MoodChoices, PlanStatusChoices
+    MoodChoices, PlanStatusChoices, TaskStatusChoices
 )
 from .services.gemini_service import GeminiPlanGenerator
+
+def create_or_update_daily_history(profile, plan, date_obj):
+    """
+    Create or update daily history for a specific date
+    """
+    tasks = Task.objects.filter(plan=plan)
+    total_tasks = tasks.count()
+    completed_tasks = tasks.filter(is_completed=True).count()
+    completion_percentage = round((completed_tasks / total_tasks * 100), 2) if total_tasks > 0 else 0
+    
+    tasks_data = []
+    for task in tasks:
+        tasks_data.append({
+            'id': task.id,
+            'title': task.title,
+            'description': task.description,
+            'subject': task.subject,
+            'chapter': task.chapter,
+            'estimated_hours': float(task.estimated_hours),
+            'actual_hours': float(task.actual_hours) if task.actual_hours else None,
+            'is_completed': task.is_completed,
+            'status': task.status,
+            'order': task.order,
+            'sub_topic_ids': task.sub_topic_ids,
+            'ai_generated': task.ai_generated,
+        })
+    
+    history, created = DailyHistory.objects.update_or_create(
+        user=profile,
+        entry_date=date_obj,
+        defaults={
+            'data': {
+                'plan_id': plan.id,
+                'plan_name': plan.name,
+                'mood': plan.mood_at_creation,
+                'energy_level': plan.energy_level,
+                'total_study_hours': float(plan.total_study_hours or 0),
+                'completed_study_hours': float(plan.completed_study_hours or 0),
+                'tasks': tasks_data,
+                'completion_percentage': completion_percentage,
+                'regeneration_count': plan.regeneration_count,
+                'status': plan.status,
+            },
+            'mood': plan.mood_at_creation,
+            'total_tasks': total_tasks,
+            'completed_tasks': completed_tasks,
+            'completion_percentage': completion_percentage,
+            'total_hours': plan.total_study_hours,
+        }
+    )
+    
+    return history
+
+
+def handle_daily_history(request):
+    """
+    Check if daily history needs to be created for the user.
+    Creates history for previous days if the day has changed.
+    """
+    try:
+        profile = request.user.profile
+    except (UserProfile.DoesNotExist, AttributeError):
+        return
+    
+    today = date.today()
+    current_time = datetime.now().time()
+    
+    cutover_time = datetime.strptime('04:00', '%H:%M').time()
+    
+    if current_time < cutover_time:
+        check_date = today - timedelta(days=1)
+    else:
+        check_date = today
+    
+    history, created = DailyHistory.objects.get_or_create(
+        user=profile,
+        entry_date=check_date,
+        defaults={
+            'data': {},
+            'mood': None,
+            'total_tasks': 0,
+            'completed_tasks': 0,
+            'completion_percentage': 0,
+            'total_hours': 0,
+        }
+    )
+    
+    if created or not history.data or not history.data.get('tasks'):
+        plan = Plan.objects.filter(user=profile, plan_date=check_date).first()
+        if plan and plan.is_full_plan:
+            create_or_update_daily_history(profile, plan, check_date)
+    
+    if check_date != today:
+        today_history, today_created = DailyHistory.objects.get_or_create(
+            user=profile,
+            entry_date=today,
+            defaults={
+                'data': {},
+                'mood': None,
+                'total_tasks': 0,
+                'completed_tasks': 0,
+                'completion_percentage': 0,
+                'total_hours': 0,
+            }
+        )
+        
+        if today_created or not today_history.data or not today_history.data.get('tasks'):
+            today_plan = Plan.objects.filter(user=profile, plan_date=today).first()
+            if today_plan and today_plan.is_full_plan:
+                create_or_update_daily_history(profile, today_plan, today)
+
 
 class RegisterView(View):
     """
@@ -33,7 +144,7 @@ class RegisterView(View):
         """
         if request.user.is_authenticated:
             messages.info(request, _('You are already logged in.'))
-            return redirect('myapp:dashboard')
+            return redirect('users:progress')
         
         form = CustomUserCreationForm()
         
@@ -89,7 +200,7 @@ class CustomLoginView(View):
                 if not has_progress:
                     return redirect('users:chapter_selection')
                 
-                return redirect('myapp:dashboard')
+                return redirect('users:progress')
                 
             except UserProfile.DoesNotExist:
                 return redirect('users:profile_edit')
@@ -121,7 +232,7 @@ class CustomLoginView(View):
                 
                 if not has_progress:
                     return redirect('users:chapter_selection')
-                return redirect('myapp:dashboard')
+                return redirect('users:progress')
                 
             except UserProfile.DoesNotExist:
                 return redirect('users:profile_edit')
@@ -269,7 +380,7 @@ def chapter_selection(request):
     
     if has_progress:
         messages.info(request, 'You already have progress recorded.')
-        return redirect('myapp:dashboard')
+        return redirect('users:progress')
     
     exam_type = profile.target_examination
     exam_prefix = exam_type.split('_')[0].upper()
@@ -349,7 +460,7 @@ def save_all_chapters(request):
 @login_required
 def progress_view(request):
     """
-    Progress Dashboard View
+    Progress Dashboard View - Completely Dynamic
     """
     user = request.user
     
@@ -357,6 +468,10 @@ def progress_view(request):
         profile = user.profile
     except UserProfile.DoesNotExist:
         profile = None
+        messages.warning(request, 'Please complete your profile first.')
+        return redirect('users:profile_edit')
+    
+    handle_daily_history(request)
     
     total_chapters = Chapter.objects.count()
     completed_chapters = UserChapterProgress.objects.filter(
@@ -365,134 +480,191 @@ def progress_view(request):
     ).count()
     
     overall_progress = round((completed_chapters / total_chapters * 100), 1) if total_chapters > 0 else 0
+    remaining_chapters = total_chapters - completed_chapters
     
-    exam_prefix = 'JEE'
-    if profile and profile.target_examination:
-        exam_prefix = profile.target_examination.split('_')[0].upper()
+    today = date.today()
+    today_plan = Plan.objects.filter(user=profile, plan_date=today).first()
     
-    subjects = Subject.objects.filter(
-        models.Q(exam_type='BOTH') | models.Q(exam_type=exam_prefix)
-    ).order_by('display_order')
+    today_tasks = []
+    today_completed = 0
+    today_total = 0
+    today_remaining = 0
+    today_completion = 0
     
-    subject_progress = []
-    for subject in subjects:
-        chapters = Chapter.objects.filter(subject=subject)
-        total = chapters.count()
-        completed = UserChapterProgress.objects.filter(
-            user=user,
-            chapter__in=chapters,
-            status='Completed'
-        ).count()
-        
-        progress_percent = round((completed / total * 100), 1) if total > 0 else 0
-        
-        subject_progress.append({
-            'id': subject.id,
-            'name': subject.name,
-            'icon': subject.icon or '📚',
-            'total': total,
-            'completed': completed,
-            'progress': progress_percent,
-        })
+    if today_plan and today_plan.is_full_plan:
+        today_tasks = Task.objects.filter(plan=today_plan).order_by('order')
+        today_total = today_tasks.count()
+        today_completed = today_tasks.filter(is_completed=True).count()
+        today_remaining = today_total - today_completed
+        today_completion = round((today_completed / today_total * 100), 1) if today_total > 0 else 0
+    
     streak = 0
-
-    # Real backlog data for this dashboard (previously hardcoded stub data).
-    real_backlogs = Backlog.objects.filter(
-        user=profile, status__in=['PENDING', 'IN_PROGRESS']
-    ).order_by('-priority', 'target_date') if profile else Backlog.objects.none()
-
-    backlog_data = [
-        {
-            'chapter': b.chapter,
-            'subject': b.subject,
-            'subject_progress': next(
-                (sp['progress'] for sp in subject_progress if sp['name'] == b.subject), 0
-            ),
-        }
-        for b in real_backlogs
-    ]
+    current_date = today
+    while True:
+        plan = Plan.objects.filter(
+            user=profile,
+            plan_date=current_date
+        ).first()
+        
+        if plan and plan.is_full_plan:
+            tasks = Task.objects.filter(plan=plan)
+            total = tasks.count()
+            completed = tasks.filter(is_completed=True).count()
+            completion = round((completed / total * 100), 1) if total > 0 else 0
+            
+            if completion > 0:
+                streak += 1
+                current_date = current_date - timedelta(days=1)
+            else:
+                break
+        else:
+            break
     
-    backlog_count = len(backlog_data)
     days_remaining = 0
     if profile and profile.expected_exam_date:
-        today = timezone.now().date()
         days_remaining = (profile.expected_exam_date - today).days
         if days_remaining < 0:
             days_remaining = 0
-    today = timezone.now().date()
-    year = today.year
-    month = today.month
     
-    cal = calendar.monthcalendar(year, month)
+    week_start = today - timedelta(days=today.weekday())
+    weekly_plans = Plan.objects.filter(
+        user=profile,
+        plan_date__gte=week_start,
+        plan_date__lte=today
+    )
     
-    activity_levels = {}
-    for day in range(1, today.day + 1):
-        if day <= 5:
-            activity_levels[day] = 4
-        elif day <= 10:
-            activity_levels[day] = 3
-        elif day <= 15:
-            activity_levels[day] = 2
-        elif day <= 20:
-            activity_levels[day] = 1
-        else:
-            activity_levels[day] = 0
+    weekly_hours = 0
+    days_studied = 0
     
-    calendar_data = []
-    for week in cal:
-        week_data = []
-        for day in week:
-            if day == 0:
-                week_data.append({'day': None, 'css_class': 'empty'})
-            else:
-                date_obj = datetime(year, month, day).date()
-                
-                if date_obj > today:
-                    css_class = 'upcoming'
-                else:
-                    level = activity_levels.get(day, 0)
-                    css_class = f'level-{level}'
-                    if date_obj == today:
-                        css_class += ' today'
-                
-                week_data.append({
-                    'day': day,
-                    'css_class': css_class,
-                    'date': date_obj,
-                })
-        calendar_data.append(week_data)
+    for plan in weekly_plans:
+        if plan.is_full_plan:
+            weekly_hours += float(plan.total_study_hours or 0)
+            tasks = Task.objects.filter(plan=plan, is_completed=True)
+            if tasks.exists():
+                days_studied += 1
+    
+    has_mood = today_plan and today_plan.has_mood
+    has_full_plan = today_plan and today_plan.is_full_plan
+    
+    mood_display_map = {
+        'HAPPY': 'Happy',
+        'FOCUSED': 'Focused', 
+        'NEUTRAL': 'Neutral',
+        'TIRED': 'Tired',
+        'STRESSED': 'Stressed',
+    }
+    
+    mood_emoji_map = {
+        'HAPPY': '😊',
+        'FOCUSED': '🎯',
+        'NEUTRAL': '😐',
+        'TIRED': '😴',
+        'STRESSED': '😰',
+    }
+    
+    mood_subtext_map = {
+        'HAPPY': 'Great day to study!',
+        'FOCUSED': 'In the zone!',
+        'NEUTRAL': 'Balanced and steady',
+        'TIRED': 'Rest when needed',
+        'STRESSED': 'Take deep breaths',
+    }
+    
+    mood_multiplier = {
+        'HAPPY': 1.2,
+        'FOCUSED': 1.4,
+        'NEUTRAL': 1.0,
+        'TIRED': 0.6,
+        'STRESSED': 0.7,
+    }
+    
+    mood_display = ''
+    mood_emoji = ''
+    mood_subtext = ''
+    energy_level = 3
+    
+    if has_mood:
+        mood_value = today_plan.mood_at_creation
+        mood_display = mood_display_map.get(mood_value, 'Not Set')
+        mood_emoji = mood_emoji_map.get(mood_value, '🤔')
+        mood_subtext = mood_subtext_map.get(mood_value, 'Ready to study!')
+        energy_level = today_plan.energy_level or 3
+    
+    study_hours = float(today_plan.total_study_hours or 0) if today_plan else 0
+    total_hours_goal = float(profile.study_hours or 4.0)
+    hours_percentage = round((study_hours / total_hours_goal * 100), 1) if total_hours_goal > 0 else 0
+    
+    mood_choices = [
+        {'value': 'HAPPY', 'label': 'Happy', 'emoji': '😊'},
+        {'value': 'FOCUSED', 'label': 'Focused', 'emoji': '🎯'},
+        {'value': 'NEUTRAL', 'label': 'Neutral', 'emoji': '😐'},
+        {'value': 'TIRED', 'label': 'Tired', 'emoji': '😴'},
+        {'value': 'STRESSED', 'label': 'Stressed', 'emoji': '😰'},
+    ]
+    
+    tasks = []
+    total_tasks = 0
+    completed_tasks = 0
+    
+    if has_full_plan:
+        tasks = Task.objects.filter(plan=today_plan).order_by('order')
+        total_tasks = tasks.count()
+        completed_tasks = tasks.filter(is_completed=True).count()
+    
+    circumference = 2 * 3.14159 * 50
+    overall_stroke_dashoffset = circumference * (1 - overall_progress / 100)
+    today_stroke_dashoffset = circumference * (1 - today_completion / 100) if today_total > 0 else circumference
     
     try:
         display_name = profile.full_name if profile and profile.full_name else user.email
     except UserProfile.DoesNotExist:
         display_name = user.email
-
-    circumference = 2 * 3.14159 * 52
-    stroke_dashoffset = circumference * (1 - overall_progress / 100)
     
     context = {
         'overall_progress': overall_progress,
         'total_chapters': total_chapters,
         'completed_chapters': completed_chapters,
-        'subject_progress': subject_progress,
+        'remaining_chapters': remaining_chapters,
+        
+        'today_completion': today_completion,
+        'today_completed': today_completed,
+        'today_remaining': today_remaining,
+        'today_total': today_total,
+        'today_tasks': today_tasks,
+        
         'streak': streak,
-        'backlogs': backlog_data,
-        'backlog_count': backlog_count,
         'days_remaining': days_remaining,
-        'calendar_data': calendar_data,
-        'month_name': calendar.month_name[month],
-        'year': year,
+        'weekly_hours': round(weekly_hours, 1),
+        'days_studied': days_studied,
+        
+        'has_mood': has_mood,
+        'has_full_plan': has_full_plan,
+        'mood_display': mood_display,
+        'mood_emoji': mood_emoji,
+        'mood_subtext': mood_subtext,
+        'energy_level': energy_level,
+        'study_hours': study_hours,
+        'total_hours_goal': total_hours_goal,
+        'hours_percentage': hours_percentage,
+        'mood_choices': mood_choices,
+        
+        'tasks': tasks,
+        'total_tasks': total_tasks,
+        'completed_tasks': completed_tasks,
+        
+        'circumference': circumference,
+        'stroke_dashoffset': overall_stroke_dashoffset,
+        'today_stroke_dashoffset': today_stroke_dashoffset,
+        
         'today': today,
         'user': user,
         'profile': profile,
         'title': 'Progress Dashboard',
         'display_name': display_name,
-        'exam_prefix': exam_prefix,
-        'circumference': circumference,
-        'stroke_dashoffset': stroke_dashoffset,
     }
     
     return render(request, 'users/progress.html', context)
+
 
 @login_required
 def plans_view(request):
@@ -507,6 +679,8 @@ def plans_view(request):
         profile = None
         messages.warning(request, 'Please complete your profile first.')
         return redirect('users:profile_edit')
+    
+    handle_daily_history(request)
     
     today = date.today()
     
@@ -528,11 +702,11 @@ def plans_view(request):
         has_full_plan = False
     
     mood_choices = [
+        {'value': 'HAPPY', 'label': 'Happy', 'emoji': '😊'},
         {'value': 'FOCUSED', 'label': 'Focused', 'emoji': '🎯'},
-        {'value': 'MOTIVATED', 'label': 'Motivated', 'emoji': '💪'},
         {'value': 'NEUTRAL', 'label': 'Neutral', 'emoji': '😐'},
-        {'value': 'BURNT_OUT', 'label': 'Burnt Out', 'emoji': '🔥'},
-        {'value': 'ANXIOUS', 'label': 'Anxious', 'emoji': '😟'},
+        {'value': 'TIRED', 'label': 'Tired', 'emoji': '😴'},
+        {'value': 'STRESSED', 'label': 'Stressed', 'emoji': '😰'},
     ]
     
     tasks = []
@@ -680,71 +854,12 @@ def plans_view(request):
     
     return render(request, 'users/plans.html', context)
 
-@login_required
-def save_mood_api(request):
-    """
-    Save mood with user's choice (adjust or keep)
-    """
-    if request.method != 'POST':
-        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
-    
-    try:
-        data = json.loads(request.body)
-        mood = data.get('mood')
-        energy_level = data.get('energy_level', 3)
-        choice = data.get('choice')
-        adjusted_hours = data.get('adjusted_hours')
-        base_hours = data.get('base_hours')
-        
-        if not mood:
-            return JsonResponse({'status': 'error', 'message': 'Mood is required.'})
-        
-        try:
-            profile = request.user.profile
-        except UserProfile.DoesNotExist:
-            return JsonResponse({'status': 'error', 'message': 'Profile not found.'})
-        
-        today = date.today()
-        
-        plan, created = Plan.objects.get_or_create(
-            user=profile,
-            plan_date=today,
-            defaults={
-                'status': PlanStatusChoices.PENDING
-            }
-        )
-        
-        plan.mood_at_creation = mood
-        plan.energy_level = int(energy_level) if energy_level else 3
-        if choice == 'adjust':
-            plan.total_study_hours = adjusted_hours
-            plan.remaining_study_hours = adjusted_hours
-        else:
-            plan.total_study_hours = base_hours
-            plan.remaining_study_hours = base_hours
-        
-        plan.completed_study_hours = 0
-        plan.status = PlanStatusChoices.PENDING
-        plan.save()
-        
-        return JsonResponse({
-            'status': 'success',
-            'message': 'Mood saved successfully!',
-            'plan_id': plan.id,
-            'mood': mood,
-            'energy_level': plan.energy_level,
-            'total_hours': float(plan.total_study_hours) if plan.total_study_hours else 0
-        })
-        
-    except Exception as e:
-        print(f"Save mood error: {e}")
-        return JsonResponse({'status': 'error', 'message': str(e)})
-
 
 @login_required
 def calculate_hours_api(request):
     """
     Calculate adjusted hours based on mood without saving
+    Now simplified for 5 basic moods
     """
     if request.method != 'POST':
         return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
@@ -766,12 +881,13 @@ def calculate_hours_api(request):
         
         base_hours = float(profile.study_hours or 4.0)
         print(f"Base hours: {base_hours}")
+        
         mood_multiplier = {
-            'FOCUSED': 1.4, 
-            'MOTIVATED': 1.3, 
+            'HAPPY': 1.2,
+            'FOCUSED': 1.4,
             'NEUTRAL': 1.0,
-            'BURNT_OUT': 0.3, 
-            'ANXIOUS': 0.6,
+            'TIRED': 0.6,
+            'STRESSED': 0.7,
         }
         
         energy_multiplier = {1: 0.5, 2: 0.7, 3: 1.0, 4: 1.3, 5: 1.6}
@@ -784,14 +900,21 @@ def calculate_hours_api(request):
         adjusted_hours = round(max(2.0, min(10.0, adjusted)), 1)
         
         print(f"Adjusted hours: {adjusted_hours}")
+        
         mood_display_map = {
-            'FOCUSED': 'Focused', 'MOTIVATED': 'Motivated', 'NEUTRAL': 'Neutral',
-            'BURNT_OUT': 'Burnt Out', 'ANXIOUS': 'Anxious'
+            'HAPPY': 'Happy',
+            'FOCUSED': 'Focused',
+            'NEUTRAL': 'Neutral',
+            'TIRED': 'Tired',
+            'STRESSED': 'Stressed',
         }
         
         mood_emoji_map = {
-            'FOCUSED': '🎯', 'MOTIVATED': '💪', 'NEUTRAL': '😐',
-            'BURNT_OUT': '🔥', 'ANXIOUS': '😟'
+            'HAPPY': '😊',
+            'FOCUSED': '🎯',
+            'NEUTRAL': '😐',
+            'TIRED': '😴',
+            'STRESSED': '😰',
         }
         
         response_data = {
@@ -819,31 +942,20 @@ def _get_chapter_progress_table(user, profile, exam_prefix):
     """
     Build the full, syllabus-ordered, per-subject chapter progress table
     using the new SubTopic tables for accurate sub-topic tracking.
-
-    Returns:
-        [{'subject': 'Physics', 'chapters': [
-            {'name': 'Kinematics', 'order': 2, 'status': 'Partial',
-             'covered_sub_topics': ['Projectile motion', 'Relative velocity'],
-             'pending_sub_topics': ['Equations of Motion']},
-            ...
-        ]}, ...]
     """
     subjects = Subject.objects.filter(
         models.Q(exam_type='BOTH') | models.Q(exam_type=exam_prefix)
     ).prefetch_related('chapters__sub_topics').order_by('display_order')
 
-    # Get sub-topic progress for this user
     subtopic_progress = UserSubTopicProgress.objects.filter(
         user=user
     ).select_related('sub_topic')
 
-    # Build a map: (sub_topic_id) -> status
     subtopic_status_map = {
         progress.sub_topic_id: progress.status
         for progress in subtopic_progress
     }
 
-    # Get chapter status from existing table
     chapter_status_map = dict(
         UserChapterProgress.objects.filter(user=user).values_list('chapter_id', 'status')
     )
@@ -852,13 +964,8 @@ def _get_chapter_progress_table(user, profile, exam_prefix):
     for subject in subjects:
         chapters_out = []
         for chapter in subject.chapters.all().order_by('display_order'):
-            # Get chapter status
             chapter_status = chapter_status_map.get(chapter.id, 'Not_Started')
-            
-            # Get all sub-topics for this chapter
             all_subtopics = chapter.sub_topics.all().order_by('order')
-            
-            # Determine which sub-topics are completed
             completed_subtopics = []
             pending_subtopics = []
             for subtopic in all_subtopics:
@@ -868,7 +975,6 @@ def _get_chapter_progress_table(user, profile, exam_prefix):
                 elif status in ['NOT_STARTED', 'IN_PROGRESS']:
                     pending_subtopics.append(subtopic.name)
             
-            # Determine if chapter should be marked as Partial
             if chapter_status == 'Not_Started' and completed_subtopics:
                 chapter_status = 'Partial'
                 progress, created = UserChapterProgress.objects.get_or_create(
@@ -879,7 +985,6 @@ def _get_chapter_progress_table(user, profile, exam_prefix):
                     progress.status = 'Partial'
                     progress.save()
             elif chapter_status == 'Completed':
-                # Check if all sub-topics are actually completed
                 total_subtopics = all_subtopics.count()
                 completed_count = len(completed_subtopics)
                 if total_subtopics > 0 and completed_count < total_subtopics:
@@ -916,11 +1021,9 @@ def _filter_pending_chapters(chapter_progress, user):
     for subj in chapter_progress:
         subject_chapters = []
         for ch in subj['chapters']:
-            # Skip completed chapters
             if ch['status'] == 'Completed':
                 continue
             
-            # Check if there are any pending sub-topics
             chapter_obj = Chapter.objects.filter(
                 name=ch['name'],
                 subject__name=subj['subject']
@@ -938,8 +1041,6 @@ def _filter_pending_chapters(chapter_progress, user):
                 
                 if pending.exists():
                     subject_chapters.append(ch)
-            
-            # Limit to first 10 chapters total
             if len(subject_chapters) >= 10:
                 break
         
@@ -950,7 +1051,6 @@ def _filter_pending_chapters(chapter_progress, user):
             })
             total_chapters_added += len(subject_chapters)
         
-        # Limit total chapters across all subjects to 10
         if total_chapters_added >= 10:
             break
     
@@ -1045,12 +1145,7 @@ def _get_backlog_items(profile):
 @login_required
 def generate_plan_api(request):
     """
-    Generate full plan with AI using Gemini API, based on saved mood/hours,
-    real chapter-level progress, real backlogs, and yesterday's carry-over.
-    Now optimized with:
-    - Only pending chapters (max 10)
-    - Preserving completed tasks
-    - Remaining hours calculation
+    Generate full plan with AI using Gemini API
     """
     if request.method != 'POST':
         return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
@@ -1076,19 +1171,19 @@ def generate_plan_api(request):
         if profile.target_examination:
             exam_prefix = profile.target_examination.split('_')[0].upper()
 
-        # ✅ Get completed tasks and hours
         existing_tasks = Task.objects.filter(plan=plan)
         completed_tasks = existing_tasks.filter(is_completed=True)
         completed_hours = sum(float(t.estimated_hours) for t in completed_tasks)
         
-        # ✅ Calculate remaining hours
         total_hours = float(plan.total_study_hours)
         remaining_hours = total_hours - completed_hours
         
-        # ✅ If remaining_hours <= 0, plan is complete
         if remaining_hours <= 0.1:
             plan.status = PlanStatusChoices.COMPLETED
             plan.save()
+            
+            create_or_update_daily_history(profile, plan, today)
+            
             return JsonResponse({
                 'status': 'success',
                 'message': 'All tasks are completed! 🎉',
@@ -1096,7 +1191,6 @@ def generate_plan_api(request):
                 'is_complete': True
             })
 
-        # ✅ Get only pending chapters (max 10)
         all_chapter_progress = _get_chapter_progress_table(user, profile, exam_prefix)
         pending_chapters = _filter_pending_chapters(all_chapter_progress, user)
 
@@ -1108,16 +1202,14 @@ def generate_plan_api(request):
         ai_response = gemini_generator.generate_plan(
             user_profile=profile,
             plan=plan,
-            chapter_progress=pending_chapters,  # ✅ Only pending chapters
+            chapter_progress=pending_chapters,
             backlog_items=backlog_items,
             yesterday_summary=yesterday_summary,
             mood=plan.mood_at_creation,
-            adjusted_hours=remaining_hours,  # ✅ Use remaining hours
-            completed_tasks=completed_tasks_summary,  # ✅ Pass completed tasks
-            completed_hours=completed_hours,  # ✅ Pass completed hours
+            adjusted_hours=remaining_hours,
+            completed_tasks=completed_tasks_summary,
+            completed_hours=completed_hours,
         )
-
-        # ✅ Clear old pending tasks (keep completed ones)
         existing_tasks.filter(is_completed=False).delete()
 
         plan.ai_generated = True
@@ -1127,9 +1219,7 @@ def generate_plan_api(request):
 
         tasks_data = ai_response.get('tasks', [])
 
-        # ✅ Create new tasks with remaining hours
         for idx, task_data in enumerate(tasks_data):
-            # Get sub-topic IDs for the sub-topics mentioned in the task
             subtopic_ids = []
             subtopic_names = task_data.get('sub_topics', [])
             chapter_name = task_data.get('chapter', '')
@@ -1172,11 +1262,12 @@ def generate_plan_api(request):
                 }
             )
 
-        # ✅ Update plan with remaining hours
         plan.remaining_study_hours = remaining_hours
         plan.completed_study_hours = completed_hours
         plan.status = PlanStatusChoices.ACTIVE
         plan.save()
+
+        create_or_update_daily_history(profile, plan, today)
 
         return JsonResponse({
             'status': 'success',
@@ -1195,6 +1286,276 @@ def generate_plan_api(request):
 
     except Exception as e:
         print(f"Generate plan error: {e}")
+        import traceback
+        traceback.print_exc()
+        return JsonResponse({'status': 'error', 'message': str(e)})
+
+
+@login_required
+def save_mood_api(request):
+    """
+    Save mood with user's choice (adjust or keep)
+    """
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
+    
+    try:
+        data = json.loads(request.body)
+        mood = data.get('mood')
+        energy_level = data.get('energy_level', 3)
+        choice = data.get('choice')
+        adjusted_hours = data.get('adjusted_hours')
+        base_hours = data.get('base_hours')
+        
+        if not mood:
+            return JsonResponse({'status': 'error', 'message': 'Mood is required.'})
+        
+        try:
+            profile = request.user.profile
+        except UserProfile.DoesNotExist:
+            return JsonResponse({'status': 'error', 'message': 'Profile not found.'})
+        
+        today = date.today()
+        
+        plan, created = Plan.objects.get_or_create(
+            user=profile,
+            plan_date=today,
+            defaults={
+                'status': PlanStatusChoices.PENDING
+            }
+        )
+        
+        plan.mood_at_creation = mood
+        plan.energy_level = int(energy_level) if energy_level else 3
+        if choice == 'adjust':
+            plan.total_study_hours = adjusted_hours
+            plan.remaining_study_hours = adjusted_hours
+        else:
+            plan.total_study_hours = base_hours
+            plan.remaining_study_hours = base_hours
+        
+        plan.completed_study_hours = 0
+        plan.status = PlanStatusChoices.PENDING
+        plan.save()
+        
+        create_or_update_daily_history(profile, plan, today)
+        
+        return JsonResponse({
+            'status': 'success',
+            'message': 'Mood saved successfully!',
+            'plan_id': plan.id,
+            'mood': mood,
+            'energy_level': plan.energy_level,
+            'total_hours': float(plan.total_study_hours) if plan.total_study_hours else 0
+        })
+        
+    except Exception as e:
+        print(f"Save mood error: {e}")
+        return JsonResponse({'status': 'error', 'message': str(e)})
+
+
+@login_required
+def toggle_task(request):
+    """
+    Toggle task completion status
+    """
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
+    
+    try:
+        data = json.loads(request.body)
+        task_id = data.get('task_id')
+        completed = data.get('completed')
+        
+        task = get_object_or_404(Task, id=task_id, user=request.user.profile)
+        
+        if completed:
+            task.mark_completed()
+        else:
+            task.is_completed = False
+            task.status = TaskStatusChoices.PENDING
+            task.completed_date = None
+            task.save()
+            
+            plan = task.plan
+            plan.completed_study_hours = max(0, (plan.completed_study_hours or 0) - float(task.estimated_hours))
+            plan.remaining_study_hours = (plan.total_study_hours or 0) - (plan.completed_study_hours or 0)
+            plan.save()
+        
+        return JsonResponse({'status': 'success', 'message': 'Task updated.'})
+        
+    except Exception as e:
+        print(f"Toggle task error: {e}")
+        return JsonResponse({'status': 'error', 'message': str(e)})
+
+
+@login_required
+def toggle_task_api(request):
+    """
+    Toggle task completion status
+    """
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
+    
+    try:
+        data = json.loads(request.body)
+        task_id = data.get('task_id')
+        completed = data.get('completed')
+        
+        if not task_id:
+            return JsonResponse({'status': 'error', 'message': 'Task ID is required.'})
+        
+        try:
+            profile = request.user.profile
+        except UserProfile.DoesNotExist:
+            return JsonResponse({'status': 'error', 'message': 'Profile not found.'})
+        
+        task = get_object_or_404(Task, id=task_id, user=profile)
+        
+        if completed:
+            task.is_completed = True
+            task.status = TaskStatusChoices.COMPLETED
+            task.completed_date = timezone.now()
+            task.save()
+            
+            plan = task.plan
+            plan.completed_study_hours = (plan.completed_study_hours or 0) + float(task.estimated_hours)
+            plan.remaining_study_hours = (plan.total_study_hours or 0) - (plan.completed_study_hours or 0)
+            
+            total_tasks = Task.objects.filter(plan=plan).count()
+            completed_tasks = Task.objects.filter(plan=plan, is_completed=True).count()
+            if total_tasks > 0 and completed_tasks == total_tasks:
+                plan.status = PlanStatusChoices.COMPLETED
+            
+            plan.save()
+            
+            create_or_update_daily_history(profile, plan, plan.plan_date)
+            
+            if task.sub_topic_ids:
+                for subtopic_id in task.sub_topic_ids:
+                    progress, created = UserSubTopicProgress.objects.get_or_create(
+                        user=request.user,
+                        sub_topic_id=subtopic_id,
+                        defaults={'status': 'COMPLETED', 'completed_at': timezone.now()}
+                    )
+                    if not created:
+                        progress.status = 'COMPLETED'
+                        progress.completed_at = timezone.now()
+                        progress.save()
+            
+            if task.sub_topic_ids:
+                try:
+                    first_subtopic = ChapterSubTopic.objects.filter(
+                        id=task.sub_topic_ids[0]
+                    ).first()
+                    if first_subtopic:
+                        _check_chapter_completion(request.user, first_subtopic.chapter)
+                except Exception as e:
+                    print(f"Error checking chapter completion: {e}")
+            
+            return JsonResponse({
+                'status': 'success', 
+                'message': 'Task marked as completed! 🎉'
+            })
+        else:
+            task.is_completed = False
+            task.status = TaskStatusChoices.PENDING
+            task.completed_date = None
+            task.save()
+            
+            plan = task.plan
+            plan.completed_study_hours = max(0, (plan.completed_study_hours or 0) - float(task.estimated_hours))
+            plan.remaining_study_hours = (plan.total_study_hours or 0) - (plan.completed_study_hours or 0)
+            plan.status = PlanStatusChoices.ACTIVE
+            plan.save()
+            
+            create_or_update_daily_history(profile, plan, plan.plan_date)
+            
+            return JsonResponse({
+                'status': 'success', 
+                'message': 'Task unmarked.'
+            })
+        
+    except Task.DoesNotExist:
+        return JsonResponse({'status': 'error', 'message': 'Task not found.'})
+    except Exception as e:
+        print(f"Toggle task error: {e}")
+        import traceback
+        traceback.print_exc()
+        return JsonResponse({'status': 'error', 'message': str(e)})
+
+
+def _check_chapter_completion(user, chapter):
+    """
+    Check if all sub-topics of a chapter are completed
+    """
+    all_subtopics = ChapterSubTopic.objects.filter(chapter=chapter)
+    total_count = all_subtopics.count()
+    
+    if total_count == 0:
+        return
+    
+    completed_count = UserSubTopicProgress.objects.filter(
+        user=user,
+        sub_topic__in=all_subtopics,
+        status='COMPLETED'
+    ).count()
+    
+    if completed_count == total_count:
+        progress, created = UserChapterProgress.objects.get_or_create(
+            user=user,
+            chapter=chapter
+        )
+        progress.status = 'Completed'
+        progress.completed_at = timezone.now()
+        progress.save()
+    elif completed_count > 0:
+        progress, created = UserChapterProgress.objects.get_or_create(
+            user=user,
+            chapter=chapter
+        )
+        if progress.status != 'Completed':
+            progress.status = 'Partial'
+            progress.save()
+
+
+@login_required
+def regenerate_plan_api(request):
+    """
+    Regenerate plan using the same mood
+    """
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
+    
+    try:
+        try:
+            profile = request.user.profile
+        except UserProfile.DoesNotExist:
+            return JsonResponse({'status': 'error', 'message': 'Profile not found.'})
+        
+        today = date.today()
+        plan = Plan.objects.filter(user=profile, plan_date=today).first()
+        
+        if not plan:
+            return JsonResponse({'status': 'error', 'message': 'No plan found for today.'})
+        
+        if not plan.has_mood:
+            return JsonResponse({'status': 'error', 'message': 'No mood saved. Please set your mood first.'})
+        
+        if not plan.total_study_hours or plan.total_study_hours <= 0:
+            return JsonResponse({'status': 'error', 'message': 'No study hours set. Please save your mood first.'})
+        
+        plan.regeneration_count += 1
+        plan.save()
+        
+        Task.objects.filter(plan=plan, is_completed=False).delete()
+        
+        create_or_update_daily_history(profile, plan, today)
+        
+        return generate_plan_api(request)
+        
+    except Exception as e:
+        print(f"Regenerate plan error: {e}")
         import traceback
         traceback.print_exc()
         return JsonResponse({'status': 'error', 'message': str(e)})

@@ -23,11 +23,7 @@
             <nav class="sidebar-nav">
                 <a href="{% url 'myapp:dashboard' %}" class="nav-item active">
                     <i class="fas fa-home"></i>
-                    <span>Dashboard</span>
-                </a>
-                <a href="{% url 'users:profile' %}" class="nav-item">
-                    <i class="fas fa-user"></i>
-                    <span>Profile</span>
+                    <span>Home</span>
                 </a>
                 <a href="{% url 'users:progress' %}" class="nav-item">
                     <i class="fas fa-chart-line"></i>
@@ -37,28 +33,31 @@
                     <i class="fas fa-calendar-check"></i>
                     <span>Plans</span>
                 </a>
+            </nav>
+
+            <div class="sidebar-footer">
+                <a href="{% url 'users:profile' %}" class="nav-item">
+                    <div class="user-info">
+                        <div class="user-avatar">{{ display_name|first|upper }}</div>
+                        <div class="user-details">
+                            <span class="user-name">{{ display_name }}</span>
+                            <span class="user-role">User</span>
+                        </div>
+                    </div>
+                </a>
                 <button type="button" class="nav-item logout" onclick="showLogoutModal()">
                     <i class="fas fa-sign-out-alt"></i>
                     <span>Logout</span>
                 </button>
-            </nav>
-
-            <div class="sidebar-footer">
-                <div class="user-info">
-                    <div class="user-avatar">
-                        {{ display_name|first|upper }}
-                    </div>
-                    <div class="user-details">
-                        <span class="user-name">{{ display_name }}</span>
-                        <span class="user-role">User</span>
-                    </div>
-                </div>
             </div>
         </aside>
 
         <main class="main-content">
             <header class="main-header">
-                <h1>Welcome back, {{ display_name }}!</h1>
+                <div>
+                    <h1>Welcome back, {{ display_name }}! 👋</h1>
+                    <p class="header-subtitle">Ready to crush your study goals today?</p>
+                </div>
                 <div class="header-actions">
                     <span class="date">{{ now|date:"l, F j, Y" }}</span>
                 </div>
@@ -105,17 +104,95 @@
                     </div>
                 </div>
             </section>
-
-            <section class="welcome-section">
-                <div class="welcome-card">
-                    <h2>🚀 Welcome to Your Dashboard!</h2>
-                    <p>You're now logged in to your MyApp dashboard. This is where you'll find all your important
-                        information and tools.</p>
-                    <div class="quick-actions">
-                        <a href="#" class="btn btn-primary">Explore Features</a>
-                        <a href="#" class="btn btn-secondary">View Tutorial</a>
-                    </div>
+            <section class="tasks-section">
+                <div class="tasks-header">
+                    <h2><i class="fas fa-tasks"></i> Today's Tasks</h2>
+                    <span class="tasks-progress">
+                        {% if has_full_plan %}
+                            {{ completed_tasks }} / {{ total_tasks }} completed
+                        {% else %}
+                            No tasks for today
+                        {% endif %}
+                    </span>
                 </div>
+
+                {% if has_full_plan and tasks %}
+                <div class="task-list">
+                    {% for task in tasks %}
+                    <div class="task-item {% if task.is_completed %}completed{% endif %}">
+                        <div class="task-checkbox">
+                            <input type="checkbox" id="task_{{ task.id }}" 
+                                   {% if task.is_completed %}checked{% endif %} 
+                                   onchange="toggleTask({{ task.id }})">
+                            <label for="task_{{ task.id }}"></label>
+                        </div>
+                        <div class="task-content">
+                            <div class="task-header-row">
+                                <span class="task-title">{{ task.title }}</span>
+                                <span class="task-badge 
+                                    {% if 'LEARN' in task.title or task.ai_recommendation.type == 'LEARN' %}learn
+                                    {% elif 'PRACTICE' in task.title or task.ai_recommendation.type == 'PRACTICE' %}practice
+                                    {% elif 'REVISE' in task.title or task.ai_recommendation.type == 'REVISE' %}revise
+                                    {% elif 'REVIEW' in task.title or task.ai_recommendation.type == 'REVIEW' %}review
+                                    {% else %}learn{% endif %}">
+                                    {% if 'LEARN' in task.title or task.ai_recommendation.type == 'LEARN' %}Learn
+                                    {% elif 'PRACTICE' in task.title or task.ai_recommendation.type == 'PRACTICE' %}Practice
+                                    {% elif 'REVISE' in task.title or task.ai_recommendation.type == 'REVISE' %}Revise
+                                    {% elif 'REVIEW' in task.title or task.ai_recommendation.type == 'REVIEW' %}Review
+                                    {% else %}Task{% endif %}
+                                </span>
+                            </div>
+                            {% if task.description %}
+                            <div class="task-description">{{ task.description }}</div>
+                            {% endif %}
+                            <div class="task-meta">
+                                <span class="task-subject"><i class="fas fa-book"></i> {{ task.subject }}</span>
+                                <span>•</span>
+                                <span class="task-hours"><i class="fas fa-clock"></i> {{ task.estimated_hours }}h</span>
+                                {% if task.chapter %}
+                                <span>•</span>
+                                <span class="task-chapter"><i class="fas fa-chapter"></i> {{ task.chapter }}</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="task-actions">
+                            {% if task.is_completed %}
+                                <button class="task-action-btn completed-btn" disabled>
+                                    <i class="fas fa-check-circle"></i> Completed
+                                </button>
+                            {% else %}
+                                <button class="task-action-btn play-btn" onclick="startTask({{ task.id }})">
+                                    <i class="fas fa-play"></i> 
+                                    {% if 'LEARN' in task.title or task.ai_recommendation.type == 'LEARN' %}
+                                        Start Learning
+                                    {% elif 'PRACTICE' in task.title or task.ai_recommendation.type == 'PRACTICE' %}
+                                        Start Practice
+                                    {% elif 'REVISE' in task.title or task.ai_recommendation.type == 'REVISE' %}
+                                        Start Revision
+                                    {% elif 'REVIEW' in task.title or task.ai_recommendation.type == 'REVIEW' %}
+                                        Start Review
+                                    {% else %}
+                                        Start
+                                    {% endif %}
+                                </button>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="empty-tasks">
+                    <i class="fas fa-calendar-day"></i>
+                    <h3>No Tasks for Today</h3>
+                    <p>
+                        {% if has_full_plan %}
+                            All tasks are completed! 🎉
+                        {% else %}
+                            Go to the <a href="{% url 'users:progress' %}">Progress</a> page to generate your plan.
+                        {% endif %}
+                    </p>
+                </div>
+                {% endif %}
             </section>
         </main>
     </div>
@@ -131,6 +208,8 @@
             </div>
         </div>
     </div>
+
+    <div id="toastContainer"></div>
     <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
 
     <script>
@@ -159,6 +238,94 @@
         document.getElementById('logoutModal').addEventListener('click', function(e) {
             if (e.target === this) closeLogoutModal();
         });
+        function startTask(taskId) {
+            showToast('🎯 Starting task... Good luck! 💪', 'info');
+            setTimeout(() => {
+                showToast('✅ Task started! Focus and conquer! 🚀', 'success');
+            }, 1000);
+        }
+
+        function toggleTask(taskId) {
+            const checkbox = document.getElementById('task_' + taskId);
+            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+            const isCompleted = checkbox.checked;
+
+            fetch('/plans/toggle-task/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify({
+                    task_id: taskId,
+                    completed: isCompleted
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    if (isCompleted) {
+                        showToast('✅ Task marked as completed! 🎉', 'success');
+                    } else {
+                        showToast('🔄 Task unmarked', 'info');
+                    }
+                    setTimeout(() => {
+                        window.location.reload();
+                    }, 1000);
+                } else {
+                    showToast('❌ ' + data.message, 'error');
+                    checkbox.checked = !isCompleted;
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                showToast('❌ Something went wrong.', 'error');
+                checkbox.checked = !isCompleted;
+            });
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+
+            const colors = {
+                success: '#4CAF50',
+                error: '#FF6B6B',
+                warning: '#FFA94D',
+                info: '#6C63FF'
+            };
+
+            toast.style.cssText = `
+                background: ${colors[type] || colors.info};
+                color: white;
+                padding: 0.75rem 1.5rem;
+                border-radius: 8px;
+                margin-top: 0.5rem;
+                font-size: 0.9rem;
+                font-weight: 500;
+                box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+                animation: slideIn 0.3s ease;
+                width: fit-content;
+                max-width: 90%;
+                margin-left: auto;
+                margin-right: auto;
+                position: fixed;
+                bottom: 2rem;
+                left: 50%;
+                transform: translateX(-50%);
+                z-index: 99999;
+            `;
+
+            toast.textContent = message;
+            document.body.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(50px)';
+                toast.style.transition = 'all 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
 
         console.log('%c🚀 MyApp - Dashboard', 'font-size: 20px; font-weight: bold; color: #6C63FF;');
         console.log('%cWelcome to your dashboard!', 'font-size: 14px; color: #6B6B8A;');

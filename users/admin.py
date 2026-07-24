@@ -1,5 +1,3 @@
-# users/admin.py
-
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 from django.utils.translation import gettext_lazy as _
@@ -10,11 +8,6 @@ from .models import (
     Plan, Task, Backlog, MoodChoices, PlanStatusChoices,
     TaskStatusChoices, BacklogPriorityChoices, BacklogStatusChoices
 )
-
-
-# ============================================================
-# CUSTOM USER ADMIN
-# ============================================================
 
 @admin.register(CustomUser)
 class CustomUserAdmin(UserAdmin):
@@ -99,11 +92,6 @@ class CustomUserAdmin(UserAdmin):
         'date_joined',
         'last_login'
     )
-
-
-# ============================================================
-# USER PROFILE ADMIN
-# ============================================================
 
 @admin.register(UserProfile)
 class UserProfileAdmin(admin.ModelAdmin):
@@ -198,10 +186,6 @@ class UserProfileAdmin(admin.ModelAdmin):
     has_profile_image.short_description = 'Has Image'
 
 
-# ============================================================
-# SUBJECT ADMIN
-# ============================================================
-
 @admin.register(Subject)
 class SubjectAdmin(admin.ModelAdmin):
     """
@@ -212,11 +196,6 @@ class SubjectAdmin(admin.ModelAdmin):
     search_fields = ['name']
     ordering = ['display_order']
     readonly_fields = ['created_at', 'updated_at']
-
-
-# ============================================================
-# CHAPTER ADMIN
-# ============================================================
 
 @admin.register(Chapter)
 class ChapterAdmin(admin.ModelAdmin):
@@ -241,11 +220,6 @@ class ChapterAdmin(admin.ModelAdmin):
             'classes': ('collapse',)
         }),
     )
-
-
-# ============================================================
-# CHAPTER SUB-TOPIC ADMIN
-# ============================================================
 
 @admin.register(ChapterSubTopic)
 class ChapterSubTopicAdmin(admin.ModelAdmin):
@@ -276,11 +250,6 @@ class ChapterSubTopicAdmin(admin.ModelAdmin):
         }),
     )
 
-
-# ============================================================
-# USER CHAPTER PROGRESS ADMIN
-# ============================================================
-
 @admin.register(UserChapterProgress)
 class UserChapterProgressAdmin(admin.ModelAdmin):
     """
@@ -306,11 +275,6 @@ class UserChapterProgressAdmin(admin.ModelAdmin):
         }),
     )
 
-
-# ============================================================
-# USER SUB-TOPIC PROGRESS ADMIN (FIXED)
-# ============================================================
-
 @admin.register(UserSubTopicProgress)
 class UserSubTopicProgressAdmin(admin.ModelAdmin):
     """
@@ -321,7 +285,6 @@ class UserSubTopicProgressAdmin(admin.ModelAdmin):
     search_fields = ['user__email', 'sub_topic__name', 'sub_topic__chapter__name']
     ordering = ['-last_studied_at']
     raw_id_fields = ['user', 'sub_topic']
-    # ✅ FIXED: Only use fields that exist in the model
     readonly_fields = ['completed_at', 'last_studied_at']
     
     fieldsets = (
@@ -336,11 +299,6 @@ class UserSubTopicProgressAdmin(admin.ModelAdmin):
             'classes': ('collapse',)
         }),
     )
-
-
-# ============================================================
-# DAILY HISTORY ADMIN
-# ============================================================
 
 @admin.register(DailyHistory)
 class DailyHistoryAdmin(admin.ModelAdmin):
@@ -370,11 +328,6 @@ class DailyHistoryAdmin(admin.ModelAdmin):
             'classes': ('collapse',)
         }),
     )
-
-
-# ============================================================
-# PLAN ADMIN
-# ============================================================
 
 @admin.register(Plan)
 class PlanAdmin(admin.ModelAdmin):
@@ -435,11 +388,6 @@ class PlanAdmin(admin.ModelAdmin):
         )
     completion_percentage_display.short_description = 'Completion'
 
-
-# ============================================================
-# TASK ADMIN
-# ============================================================
-
 @admin.register(Task)
 class TaskAdmin(admin.ModelAdmin):
     """
@@ -485,11 +433,6 @@ class TaskAdmin(admin.ModelAdmin):
         })
     )
 
-
-# ============================================================
-# BACKLOG ADMIN
-# ============================================================
-
 @admin.register(Backlog)
 class BacklogAdmin(admin.ModelAdmin):
     """
@@ -510,7 +453,7 @@ class BacklogAdmin(admin.ModelAdmin):
         ('User & References', {
             'fields': ('user', 'task', 'plan')
         }),
-        ('Backlog Details', {
+        ('Backlog Details', {   
             'fields': ('title', 'description', 'subject', 'chapter')
         }),
         ('Priority & Status', {
@@ -531,11 +474,6 @@ class BacklogAdmin(admin.ModelAdmin):
             'classes': ('collapse',)
         })
     )
-
-
-# ============================================================
-# CUSTOM ADMIN SITE HEADER & TITLE
-# ============================================================
 
 admin.site.site_header = 'MyApp Administration'
 admin.site.site_title = 'MyApp Admin Portal'

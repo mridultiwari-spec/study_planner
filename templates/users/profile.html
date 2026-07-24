@@ -24,12 +24,12 @@
             <nav class="sidebar-nav">
                 <a href="{% url 'myapp:dashboard' %}" class="nav-item">
                     <i class="fas fa-home"></i>
-                    <span>Dashboard</span>
+                    <span>Home</span>
                 </a>
-                <a href="{% url 'users:profile' %}" class="nav-item active">
+                <!-- <a href="{% url 'users:profile' %}" class="nav-item active">
                     <i class="fas fa-user"></i>
                     <span>Profile</span>
-                </a>
+                </a> -->
                 <a href="{% url 'users:progress' %}" class="nav-item">
                     <i class="fas fa-chart-line"></i>
                     <span>Progress</span>
@@ -38,22 +38,28 @@
                     <i class="fas fa-calendar-check"></i>
                     <span>Plans</span>
                 </a>
-               <button type="button" class="nav-item logout" onclick="showLogoutModal()">
+                <!-- <button type="button" class="nav-item logout" onclick="showLogoutModal()">
                     <i class="fas fa-sign-out-alt"></i>
                     <span>Logout</span>
-                </button>
+                </button> -->
             </nav>
 
             <div class="sidebar-footer">
-                <div class="user-info">
-                    <div class="user-avatar">
-                        {{ user.email|first|upper }}
+                <a href="{% url 'myapp:dashboard' %}" class="nav-item">
+                    <div class="user-info">
+                        <div class="user-avatar">
+                            {{ user.email|first|upper }}
+                        </div>
+                        <div class="user-details">
+                            <span class="user-name">{{ user.email }}</span>
+                            <span class="user-role">User</span>
+                        </div>
                     </div>
-                    <div class="user-details">
-                        <span class="user-name">{{ user.email }}</span>
-                        <span class="user-role">User</span>
-                    </div>
-                </div>
+                </a>
+                <button type="button" class="nav-item logout" onclick="showLogoutModal()">
+                    <i class="fas fa-sign-out-alt"></i>
+                    <span>Logout</span>
+                </button>
             </div>
         </aside>
 
