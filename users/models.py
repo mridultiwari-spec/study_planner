@@ -485,11 +485,6 @@ class UserChapterProgress(models.Model):
             self.completed_at = None
         super().save(*args, **kwargs)
 
-
-# ============================================================
-# ✅ NEW MODELS: Sub-Topics & Progress
-# ============================================================
-
 class ChapterSubTopic(models.Model):
     """
     Pre-defined sub-topics for each chapter.
@@ -638,20 +633,14 @@ class DailyHistory(models.Model):
         on_delete=models.CASCADE,
         related_name='daily_history'
     )
-    
-    # ✅ Fixed: Use a different field name to avoid shadowing the imported 'date'
     entry_date = models.DateField(
         default=date.today,
         help_text="Date for which this history is stored"
     )
-    
-    # JSON data containing all daily tasks, mood, completion status
     data = models.JSONField(
         default=dict,
         help_text="JSON containing all daily tasks, mood, completion status"
     )
-    
-    # Quick lookup fields
     mood = models.CharField(
         max_length=20,
         blank=True,
@@ -700,11 +689,6 @@ class DailyHistory(models.Model):
     
     def __str__(self):
         return f"{self.user.full_name} - {self.entry_date} ({self.completion_percentage}%)"
-
-
-# ============================================================
-# EXISTING MODELS (Keep as is)
-# ============================================================
 
 class MoodChoices(models.TextChoices):
     ENERGETIC = 'ENERGETIC', 'Energetic'
@@ -922,8 +906,7 @@ class Task(models.Model):
         blank=True,
         help_text="Chapter/topic name"
     )
-    
-    # ✅ NEW: Store sub-topic IDs associated with this task
+
     sub_topic_ids = models.JSONField(
         default=list,
         blank=True,
@@ -1010,8 +993,6 @@ class Task(models.Model):
         if actual_hours:
             self.actual_hours = actual_hours
         self.save()
-        
-        # Update plan completed hours
         self.plan.completed_study_hours = (
             self.plan.completed_study_hours or 0
         ) + (actual_hours or self.estimated_hours)
@@ -1019,8 +1000,6 @@ class Task(models.Model):
             self.plan.total_study_hours - self.plan.completed_study_hours
         )
         self.plan.save()
-        
-        # ✅ Mark all sub-topics in this task as completed
         for subtopic_id in self.sub_topic_ids:
             progress, created = UserSubTopicProgress.objects.get_or_create(
                 user=self.user.user,
@@ -1032,11 +1011,9 @@ class Task(models.Model):
                 progress.completed_at = timezone.now()
                 progress.save()
         
-        # ✅ Check if chapter is fully completed
         if self.sub_topic_ids:
             try:
                 from django.db import models as db_models
-                # Get the first sub-topic to find the chapter
                 first_subtopic = ChapterSubTopic.objects.filter(
                     id=self.sub_topic_ids[0]
                 ).first()
@@ -1060,7 +1037,6 @@ class Task(models.Model):
         ).count()
         
         if completed_count == total_count:
-            # Mark chapter as completed
             progress, created = UserChapterProgress.objects.get_or_create(
                 user=self.user.user,
                 chapter=chapter
@@ -1069,7 +1045,6 @@ class Task(models.Model):
             progress.completed_at = timezone.now()
             progress.save()
         elif completed_count > 0:
-            # Mark chapter as partial
             progress, created = UserChapterProgress.objects.get_or_create(
                 user=self.user.user,
                 chapter=chapter

@@ -1378,8 +1378,8 @@ def toggle_task(request):
             task.save()
             
             plan = task.plan
-            plan.completed_study_hours = max(0, (plan.completed_study_hours or 0) - float(task.estimated_hours))
-            plan.remaining_study_hours = (plan.total_study_hours or 0) - (plan.completed_study_hours or 0)
+            plan.completed_study_hours = max(0, float(plan.completed_study_hours or 0) - float(task.estimated_hours))
+            plan.remaining_study_hours = float(plan.total_study_hours or 0) - float(plan.completed_study_hours or 0)
             plan.save()
         
         return JsonResponse({'status': 'success', 'message': 'Task updated.'})
@@ -1419,8 +1419,8 @@ def toggle_task_api(request):
             task.save()
             
             plan = task.plan
-            plan.completed_study_hours = (plan.completed_study_hours or 0) + float(task.estimated_hours)
-            plan.remaining_study_hours = (plan.total_study_hours or 0) - (plan.completed_study_hours or 0)
+            plan.completed_study_hours = float(plan.completed_study_hours or 0) + float(task.estimated_hours)
+            plan.remaining_study_hours = float(plan.total_study_hours or 0) - float(plan.completed_study_hours or 0)
             
             total_tasks = Task.objects.filter(plan=plan).count()
             completed_tasks = Task.objects.filter(plan=plan, is_completed=True).count()
@@ -1464,8 +1464,8 @@ def toggle_task_api(request):
             task.save()
             
             plan = task.plan
-            plan.completed_study_hours = max(0, (plan.completed_study_hours or 0) - float(task.estimated_hours))
-            plan.remaining_study_hours = (plan.total_study_hours or 0) - (plan.completed_study_hours or 0)
+            plan.completed_study_hours = max(0, float(plan.completed_study_hours or 0) - float(task.estimated_hours))
+            plan.remaining_study_hours = float(plan.total_study_hours or 0) - float(plan.completed_study_hours or 0)
             plan.status = PlanStatusChoices.ACTIVE
             plan.save()
             

@@ -7,8 +7,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ title }} - MyApp</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
-        rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
     <link rel="stylesheet" href="{% static 'css/progress.css' %}">
 </head>
@@ -332,10 +331,10 @@
                                 {% if has_full_plan and tasks %}
                                     {% for task in tasks %}
                                     <div class="task-item {% if task.is_completed %}completed{% elif task.status == 'OVERDUE' %}overdue{% else %}pending{% endif %}">
-                                        <div class="task-checkbox">
+                                        <!-- <div class="task-checkbox">
                                             <input type="checkbox" id="task_{{ task.id }}" {% if task.is_completed %}checked{% endif %} onchange="toggleTask({{ task.id }})">
                                             <label for="task_{{ task.id }}"></label>
-                                        </div>
+                                        </div> -->
                                         <div class="task-content">
                                             <span class="task-title">{{ task.title }}</span>
                                             <span class="task-meta">
@@ -373,8 +372,6 @@
             </div>
         </main>
     </div>
-
-    <!-- Loader Overlay -->
     <div id="loaderOverlay"
         style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); backdrop-filter: blur(8px); z-index: 99999; justify-content: center; align-items: center; flex-direction: column;">
         <div
@@ -403,8 +400,6 @@
             }
         }
     </style>
-
-    <!-- Modals -->
     <div class="modal-overlay" id="moodModal">
         <div class="modal-box mood-modal">
             <div class="modal-icon mood-icon">🌤️</div>
@@ -666,10 +661,6 @@
                 btn.disabled = false;
             });
         }
-
-        // ============================================================
-        // LOADER FUNCTIONS
-        // ============================================================
         function showLoader() {
             const overlay = document.getElementById('loaderOverlay');
             overlay.style.display = 'flex';
@@ -705,10 +696,6 @@
                 }
             }, 500);
         }
-
-        // ============================================================
-        // SAVE MOOD AND GENERATE PLAN (Updated with loader)
-        // ============================================================
         function saveMoodAndGeneratePlan(mood, baseHours, csrfToken, btn, originalText) {
             const loaderInterval = showLoader();
 
@@ -773,10 +760,6 @@
                 }
             });
         }
-
-        // ============================================================
-        // SUBMIT MOOD CHOICE (Updated with loader)
-        // ============================================================
         function submitMoodChoice() {
             if (!selectedMoodData.choice) {
                 showToast('Please select an option.', 'warning');
@@ -852,10 +835,6 @@
                 }
             });
         }
-
-        // ============================================================
-        // GENERATE FULL PLAN (Updated with loader)
-        // ============================================================
         function generateFullPlan() {
             const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
             const loaderInterval = showLoader();

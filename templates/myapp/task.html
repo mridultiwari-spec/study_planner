@@ -1,0 +1,1123 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ task_title }} - MyApp</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/task.css' %}">
+</head>
+
+<body>
+    <div class="dashboard-container">
+        <main class="main-content">
+            <div class="task-container">
+                <div class="task-card">
+                    <div class="task-header">
+                        <span class="task-title">{{ task_title }}</span>
+                        <span class="task-badge 
+                            {% if 'LEARN' in task_title or task.ai_recommendation.type == 'LEARN' %}learn
+                            {% elif 'PRACTICE' in task_title or task.ai_recommendation.type == 'PRACTICE' %}practice
+                            {% elif 'REVISE' in task_title or task.ai_recommendation.type == 'REVISE' %}revise
+                            {% elif 'REVIEW' in task_title or task.ai_recommendation.type == 'REVIEW' %}review
+                            {% else %}learn{% endif %}">
+                            {% if 'LEARN' in task_title or task.ai_recommendation.type == 'LEARN' %}Learn
+                            {% elif 'PRACTICE' in task_title or task.ai_recommendation.type == 'PRACTICE' %}Practice
+                            {% elif 'REVISE' in task_title or task.ai_recommendation.type == 'REVISE' %}Revise
+                            {% elif 'REVIEW' in task_title or task.ai_recommendation.type == 'REVIEW' %}Review
+                            {% else %}Task{% endif %}
+                        </span>
+                    </div>
+
+                    <div class="task-meta">
+                        <span class="task-meta-item">
+                            <i class="fas fa-book"></i> {{ task_subject }}
+                        </span>
+                        <span class="task-meta-item">
+                            <i class="fas fa-clock"></i> {{ task_hours }}h
+                        </span>
+                        {% if task_chapter %}
+                        <span class="task-meta-item">
+                            <i class="fas fa-layer-group"></i> {{ task_chapter }}
+                        </span>
+                        {% endif %}
+                        <span class="task-meta-item">
+                            <i class="fas fa-circle"
+                                style="color: {% if is_completed %}#4CAF50{% else %}#FFA94D{% endif %}; font-size: 0.6rem;"></i>
+                            {% if is_completed %}Completed{% else %}Pending{% endif %}
+                        </span>
+                    </div>
+
+                    <div class="task-description">
+                        {{ task_description|default:"No description provided." }}
+                    </div>
+                    {% if task.sub_topic_ids %}
+                    <div class="subtopics-section">
+                        <div class="subtopics-title">
+                            <i class="fas fa-list-ul"></i> Topics to Cover
+                        </div>
+                        <div class="subtopics-list">
+                            {% for subtopic in task_subtopics %}
+                            <span class="subtopic-item">
+                                <i class="fas fa-check-circle subtopic-check"></i>
+                                {{ subtopic }}
+                            </span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <div class="task-timer">
+                        <div class="timer-display" id="timerDisplay">00:00:00</div>
+                        <div class="timer-label">Time Remaining</div>
+                        <div class="timer-progress">
+                            <div class="progress-fill" id="timerProgress" style="width: 100%;"></div>
+                        </div>
+                        <div class="timer-status">
+                            <span class="status-dot idle" id="statusDot"></span>
+                            <span id="statusText">Not started</span>
+                        </div>
+                    </div>
+
+                    <div class="timer-controls">
+                        {% if is_completed %}
+                        <button class="btn-timer completed" disabled>
+                            <svg class="icon-svg" viewBox="0 0 24 24">
+                                <path
+                                    d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
+                            </svg>
+                            Task Completed
+                        </button>
+                        {% else %}
+                        <button class="btn-timer start" id="startBtn" onclick="handleStartOrResume()">
+                            <svg class="icon-svg" viewBox="0 0 24 24">
+                                <path d="M8 5v14l11-7z" />
+                            </svg>
+                            <span id="startBtnText">Start</span>
+                        </button>
+                        <button class="btn-timer pause" id="pauseBtn" onclick="handlePause()" disabled>
+                            <svg class="icon-svg" viewBox="0 0 24 24">
+                                <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+                            </svg>
+                            Pause
+                        </button>
+                        <button class="btn-timer reset" id="resetBtn" onclick="showResetConfirmation()">
+                            <svg class="icon-svg" viewBox="0 0 24 24">
+                                <path
+                                    d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z" />
+                            </svg>
+                            Reset
+                        </button>
+                        {% endif %}
+                    </div>
+                    <div class="task-footer">
+                        <a href="#" class="btn-timer reset" onclick="handleBackToDashboard(event)"
+                            style="text-decoration: none;">
+                            <svg class="icon-svg" viewBox="0 0 24 24">
+                                <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" />
+                            </svg>
+                            Back to Dashboard
+                        </a>
+                        {% if not is_completed %}
+                        <button class="btn-next-task" onclick="handleMoveToNextTask()">
+                            <svg class="icon-svg" viewBox="0 0 24 24">
+                                <path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z" />
+                            </svg>
+                            Move to Next Task
+                        </button>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+    <div class="modal-overlay" id="startModal">
+        <div class="modal-box">
+            <div class="modal-icon">🎯</div>
+            <div class="modal-title">Are You Ready?</div>
+            <div class="modal-message">
+                You're about to start:<br>
+                <strong>{{ task_title }}</strong><br>
+                <span style="color: var(--gray-light);">Estimated time: {{ task_hours }} hours</span>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-primary" onclick="confirmStart()">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <path d="M8 5v14l11-7z" />
+                    </svg>
+                    Yes, Start
+                </button>
+                <button class="btn btn-secondary" onclick="goBack()">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <path
+                            d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
+                    </svg>
+                    Go Back
+                </button>
+            </div>
+        </div>
+    </div>
+    <div class="modal-overlay" id="resetConfirmationModal">
+        <div class="modal-box">
+            <button class="modal-close-btn" onclick="closeResetConfirmation()">✕</button>
+            <div class="modal-icon">🔄</div>
+            <div class="modal-title">Reset Timer?</div>
+            <div class="modal-message">
+                Are you sure you want to reset the timer?<br>
+                <span style="color: var(--gray-light);">Time spent: <strong id="resetTimeSpent"
+                        style="color: var(--white);">00:00:00</strong></span><br>
+                <span style="color: var(--gray-light);">This will reset the timer to the full duration.</span>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-danger" onclick="confirmReset()" style="min-width: 120px;">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <path
+                            d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z" />
+                    </svg>
+                    Reset
+                </button>
+                <button class="btn btn-secondary" onclick="closeResetConfirmation()" style="min-width: 120px;">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <path
+                            d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
+                    </svg>
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+    <div class="modal-overlay" id="pauseConfirmationModal">
+        <div class="modal-box">
+            <button class="modal-close-btn" onclick="closePauseConfirmation()">✕</button>
+            <div class="modal-icon">⏸️</div>
+            <div class="modal-title">Are You Sure?</div>
+            <div class="modal-message">
+                Do you want to pause this task?<br>
+                <span style="color: var(--gray-light);">Time spent: <strong id="pauseConfirmTimeSpent"
+                        style="color: var(--white);">00:00:00</strong></span>
+            </div>
+            <div class="modal-actions" style="flex-direction: column; gap: 0.5rem;">
+                <button class="btn btn-secondary" onclick="closePauseConfirmationAndResume()" style="width: 100%;">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <path d="M8 5v14l11-7z" />
+                    </svg>
+                    No, Resume
+                </button>
+                <button class="btn btn-primary" onclick="confirmPauseAndStay()" style="width: 100%;">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+                    </svg>
+                    Pause and Stay
+                </button>
+                <button class="btn btn-danger" onclick="confirmPauseAndGoBack()" style="width: 100%;">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" />
+                    </svg>
+                    Pause and Go to Dashboard
+                </button>
+            </div>
+        </div>
+    </div>
+    <div class="modal-overlay" id="moveNextModal">
+        <div class="modal-box">
+            <button class="modal-close-btn" onclick="closeMoveNextModal()">✕</button>
+            <div class="modal-icon">➡️</div>
+            <div class="modal-title">Move to Next Task</div>
+            <div class="modal-message">
+                How would you like to proceed with this task?<br>
+                <span style="color: var(--gray-light);">Time spent: <strong id="moveNextTimeSpent"
+                        style="color: var(--white);">00:00:00</strong></span>
+            </div>
+            <div class="modal-actions" style="flex-direction: column; gap: 0.5rem;">
+                {% if has_next_task %}
+                <button class="btn btn-success" onclick="confirmMarkCompleteAndMove()" style="width: 100%;">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <path
+                            d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
+                    </svg>
+                    Mark as Complete & Move to Next
+                </button>
+                {% else %}
+                <button class="btn btn-success" onclick="confirmMarkCompleteAndGoToDashboard()" style="width: 100%;">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <path
+                            d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
+                    </svg>
+                    Mark as Complete & Go to Dashboard
+                </button>
+                {% endif %}
+                <button class="btn btn-danger" onclick="showSkipWarning()" style="width: 100%;">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z" />
+                    </svg>
+                    Skip Task & Move
+                </button>
+                <button class="btn btn-secondary" onclick="closeMoveNextModal()" style="width: 100%;">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <path
+                            d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
+                    </svg>
+                    Stay & Complete
+                </button>
+            </div>
+        </div>
+    </div>
+    <div class="modal-overlay" id="skipWarningModal">
+        <div class="modal-box">
+            <button class="modal-close-btn" onclick="closeSkipWarning()">✕</button>
+            <div class="modal-icon">⚠️</div>
+            <div class="modal-title">Warning!</div>
+            <div class="modal-message">
+                <strong>All progress on this task will be lost!</strong><br>
+                <span style="color: var(--gray-light);">Time spent: <strong id="skipTimeSpent"
+                        style="color: var(--white);">00:00:00</strong></span><br>
+                <span style="color: var(--gray-light);">This action cannot be undone. Are you sure?</span>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-danger" onclick="confirmSkipAndMove()" style="min-width: 120px;">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z" />
+                    </svg>
+                    Skip & Move
+                </button>
+                <button class="btn btn-secondary" onclick="closeSkipWarning()" style="min-width: 120px;">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <path
+                            d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
+                    </svg>
+                    Stay
+                </button>
+            </div>
+        </div>
+    </div>
+    <div class="modal-overlay" id="pauseModal">
+        <div class="modal-box">
+            <button class="modal-close-btn" onclick="closePauseModal()">✕</button>
+            <div class="modal-icon">⏸️</div>
+            <div class="modal-title">Task Paused</div>
+            <div class="modal-message">
+                You've paused the task.<br>
+                <span style="color: var(--gray-light);">Time spent: <strong id="pauseTimeSpent"
+                        style="color: var(--white);">00:00:00</strong></span>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-success" onclick="confirmCompleteFromPause()">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <path
+                            d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
+                    </svg>
+                    Mark as Complete
+                </button>
+                <button class="btn btn-secondary" onclick="pauseAndGoBack()">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" />
+                    </svg>
+                    Back to Dashboard
+                </button>
+            </div>
+        </div>
+    </div>
+    <div class="modal-overlay" id="resumeModal">
+        <div class="modal-box">
+            <button class="modal-close-btn" onclick="closeResumeModal()">✕</button>
+            <div class="modal-icon">▶️</div>
+            <div class="modal-title">Resume Task?</div>
+            <div class="modal-message">
+                You have a paused task:<br>
+                <strong>{{ task_title }}</strong><br>
+                <span style="color: var(--gray-light);">Time remaining: <strong id="resumeTimeRemaining"
+                        style="color: var(--white);">00:00:00</strong></span>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-primary" onclick="confirmResume()">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <path d="M8 5v14l11-7z" />
+                    </svg>
+                    Resume
+                </button>
+                <button class="btn btn-danger" onclick="resetAndRestart()">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <path
+                            d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z" />
+                    </svg>
+                    Reset & Start
+                </button>
+            </div>
+        </div>
+    </div>
+    <div class="modal-overlay" id="completeModal">
+        <div class="modal-box">
+            <button class="modal-close-btn" onclick="closeCompleteModal()">✕</button>
+            <div class="modal-icon">🎉</div>
+            <div class="modal-title">Great Job!</div>
+            <div class="modal-message">
+                You've completed this task!<br>
+                <span style="color: var(--gray-light);">Time spent: <strong id="timeSpent"
+                        style="color: var(--white);">00:00:00</strong></span>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-primary" onclick="confirmComplete()">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <path
+                            d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
+                    </svg>
+                    Mark as Complete
+                </button>
+                <button class="btn btn-secondary" onclick="closeCompleteModal()">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <path
+                            d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
+                    </svg>
+                    Continue
+                </button>
+            </div>
+        </div>
+    </div>
+    <div class="modal-overlay" id="logoutModal">
+        <div class="modal-box">
+            <button class="modal-close-btn" onclick="closeLogoutModal()">✕</button>
+            <div class="modal-icon"></div>
+            <div class="modal-title">Logout Confirmation</div>
+            <div class="modal-message">Are you sure you want to logout? You'll need to login again to access your
+                dashboard.</div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" onclick="closeLogoutModal()">Cancel</button>
+                <button class="btn btn-danger" onclick="confirmLogout()">Logout</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toastContainer"></div>
+    <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+    <script>
+        let totalSeconds = {{ total_seconds }};
+        let remainingSeconds = totalSeconds;
+        let timerInterval = null;
+        let isRunning = false;
+        let isPaused = false;
+        let startTime = null;
+        let elapsedSeconds = 0;
+        const SET_PAUSED_URL = "{{ set_paused_url }}";
+        const REMOVE_PAUSED_URL = "{{ remove_paused_url }}";
+        const TOGGLE_TASK_URL = "{{ toggle_task_url }}";
+        const TASK_ID = {{ task.id }};
+        const TIMER_STORAGE_KEY = 'timerState_' + TASK_ID;
+
+        function saveTimerState() {
+            const state = {
+                remainingSeconds: remainingSeconds,
+                elapsedSeconds: elapsedSeconds,
+                isRunning: isRunning,
+                isPaused: isPaused,
+                lastUpdated: Date.now(),
+                totalSeconds: totalSeconds
+            };
+            try {
+                sessionStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify(state));
+            } catch (e) {
+                console.error('Error saving timer state:', e);
+            }
+        }
+
+        function clearTimerState() {
+            try {
+                sessionStorage.removeItem(TIMER_STORAGE_KEY);
+            } catch (e) {
+                console.error('Error clearing timer state:', e);
+            }
+        }
+        function restoreTimerState() {
+            try {
+                const stored = sessionStorage.getItem(TIMER_STORAGE_KEY);
+                if (!stored) return false;
+
+                const state = JSON.parse(stored);
+                if (state.totalSeconds) {
+                    totalSeconds = state.totalSeconds;
+                }
+                if (state.isPaused) {
+                    remainingSeconds = state.remainingSeconds;
+                    elapsedSeconds = state.elapsedSeconds;
+                    isRunning = false;
+                    isPaused = true;
+                    startTime = null;
+                    return true;
+                }
+                if (state.isRunning) {
+                    const elapsedSincePause = Math.max(0, Math.floor((Date.now() - state.lastUpdated) / 1000));
+                    const newElapsed = state.elapsedSeconds + elapsedSincePause;
+                    const newRemaining = totalSeconds - newElapsed;
+
+                    if (newRemaining <= 0) {
+                        remainingSeconds = 0;
+                        elapsedSeconds = totalSeconds;
+                        isRunning = false;
+                        isPaused = false;
+                        startTime = null;
+                        return true;
+                    }
+
+                    remainingSeconds = newRemaining;
+                    elapsedSeconds = newElapsed;
+                    isRunning = true;
+                    isPaused = false;
+                    startTime = Date.now() - elapsedSeconds * 1000;
+                    return true;
+                }
+                remainingSeconds = state.remainingSeconds;
+                elapsedSeconds = state.elapsedSeconds;
+                isRunning = false;
+                isPaused = false;
+                startTime = null;
+                return true;
+            } catch (e) {
+                console.error('Error restoring timer state:', e);
+                return false;
+            }
+        }
+        function showStartModal() {
+            document.getElementById('startModal').style.display = 'flex';
+        }
+
+        function hideStartModal() {
+            document.getElementById('startModal').style.display = 'none';
+        }
+
+        function showResetConfirmation() {
+            document.getElementById('resetTimeSpent').textContent = formatTime(elapsedSeconds);
+            document.getElementById('resetConfirmationModal').style.display = 'flex';
+        }
+
+        function closeResetConfirmation() {
+            document.getElementById('resetConfirmationModal').style.display = 'none';
+        }
+
+        function confirmReset() {
+            closeResetConfirmation();
+            resetTimer();
+        }
+
+        function showPauseConfirmationModal() {
+            document.getElementById('pauseConfirmTimeSpent').textContent = formatTime(elapsedSeconds);
+            document.getElementById('pauseConfirmationModal').style.display = 'flex';
+        }
+
+        function closePauseConfirmation() {
+            document.getElementById('pauseConfirmationModal').style.display = 'none';
+        }
+
+        function closePauseConfirmationAndResume() {
+            document.getElementById('pauseConfirmationModal').style.display = 'none';
+            if (isPaused) {
+                resumeTimer();
+            }
+        }
+
+        function confirmPauseAndStay() {
+            closePauseConfirmation();
+            saveTimerState();
+            showToast('⏸️ Task paused. Click "Resume" to continue.', 'info');
+        }
+
+        function confirmPauseAndGoBack() {
+            closePauseConfirmation();
+            pauseAndGoBack();
+        }
+
+        function showMoveNextModal() {
+            document.getElementById('moveNextTimeSpent').textContent = formatTime(elapsedSeconds);
+            document.getElementById('moveNextModal').style.display = 'flex';
+        }
+
+        function closeMoveNextModal() {
+            document.getElementById('moveNextModal').style.display = 'none';
+        }
+
+        function showSkipWarning() {
+            closeMoveNextModal();
+            document.getElementById('skipTimeSpent').textContent = formatTime(elapsedSeconds);
+            document.getElementById('skipWarningModal').style.display = 'flex';
+        }
+
+        function closeSkipWarning() {
+            document.getElementById('skipWarningModal').style.display = 'none';
+        }
+
+        function showPauseModal() {
+            document.getElementById('pauseTimeSpent').textContent = formatTime(elapsedSeconds);
+            document.getElementById('pauseModal').style.display = 'flex';
+        }
+
+        function closePauseModal() {
+            document.getElementById('pauseModal').style.display = 'none';
+        }
+
+        function showResumeModal() {
+            document.getElementById('resumeTimeRemaining').textContent = formatTime(remainingSeconds);
+            document.getElementById('resumeModal').style.display = 'flex';
+        }
+
+        function closeResumeModal() {
+            document.getElementById('resumeModal').style.display = 'none';
+        }
+
+        function showCompleteModal() {
+            document.getElementById('timeSpent').textContent = formatTime(elapsedSeconds);
+            document.getElementById('completeModal').style.display = 'flex';
+        }
+
+        function closeCompleteModal() {
+            document.getElementById('completeModal').style.display = 'none';
+        }
+
+        function showLogoutModal() {
+            document.getElementById('logoutModal').style.display = 'flex';
+        }
+
+        function closeLogoutModal() {
+            document.getElementById('logoutModal').style.display = 'none';
+        }
+
+        function confirmLogout() {
+            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '/logout/';
+            const csrfInput = document.createElement('input');
+            csrfInput.type = 'hidden';
+            csrfInput.name = 'csrfmiddlewaretoken';
+            csrfInput.value = csrfToken;
+            form.appendChild(csrfInput);
+            document.body.appendChild(form);
+            form.submit();
+        }
+
+        document.getElementById('logoutModal').addEventListener('click', function (e) {
+            if (e.target === this) closeLogoutModal();
+        });
+        function handleBackToDashboard(event) {
+            event.preventDefault();
+
+            if (isRunning && !isPaused) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+                isRunning = false;
+                isPaused = true;
+                updatePausedUI();
+                saveTimerState();
+                showPauseModal();
+            } else if (isPaused) {
+                showPauseModal();
+            } else {
+                window.location.href = '/dashboard/';
+            }
+        }
+        function handleMoveToNextTask() {
+            if (isRunning && !isPaused) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+                isRunning = false;
+                isPaused = true;
+                updatePausedUI();
+                saveTimerState();
+            }
+            showMoveNextModal();
+        }
+
+        function confirmMarkCompleteAndMove() {
+            closeMoveNextModal();
+            finishTaskAndMoveToNext();
+        }
+
+        function confirmMarkCompleteAndGoToDashboard() {
+            closeMoveNextModal();
+            finishTaskAndGoToDashboard();
+        }
+
+        function finishTaskAndMoveToNext() {
+            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+
+            removePausedState(TASK_ID)
+                .then(function () {
+                    return fetch(TOGGLE_TASK_URL, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': csrfToken
+                        },
+                        body: JSON.stringify({ task_id: TASK_ID, completed: true })
+                    });
+                })
+                .then(function (response) { return response.json(); })
+                .then(function (data) {
+                    if (data.status === 'success') {
+                        clearTimerState();
+                        sessionStorage.removeItem('pausedTask_' + TASK_ID);
+                        sessionStorage.removeItem('pausedTaskData_' + TASK_ID);
+                        showToast('✅ Task marked as completed! Moving to next task... 🎉', 'success');
+                        setTimeout(function () {
+                            {% if next_task_url %}
+                            window.location.href = "{{ next_task_url }}";
+                            {% else %}
+                            window.location.href = '/dashboard/';
+                            {% endif %}
+                        }, 1500);
+                    } else {
+                        showToast('❌ ' + data.message, 'error');
+                    }
+                })
+                .catch(function (error) {
+                    console.error('Error:', error);
+                    showToast('❌ Something went wrong.', 'error');
+                });
+        }
+
+        function finishTaskAndGoToDashboard() {
+            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+
+            removePausedState(TASK_ID)
+                .then(function () {
+                    return fetch(TOGGLE_TASK_URL, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': csrfToken
+                        },
+                        body: JSON.stringify({ task_id: TASK_ID, completed: true })
+                    });
+                })
+                .then(function (response) { return response.json(); })
+                .then(function (data) {
+                    if (data.status === 'success') {
+                        clearTimerState();
+                        sessionStorage.removeItem('pausedTask_' + TASK_ID);
+                        sessionStorage.removeItem('pausedTaskData_' + TASK_ID);
+                        showToast('✅ Task marked as completed! 🎉', 'success');
+                        setTimeout(function () {
+                            window.location.href = '/dashboard/';
+                        }, 1500);
+                    } else {
+                        showToast('❌ ' + data.message, 'error');
+                    }
+                })
+                .catch(function (error) {
+                    console.error('Error:', error);
+                    showToast('❌ Something went wrong.', 'error');
+                });
+        }
+
+        function confirmSkipAndMove() {
+            closeSkipWarning();
+            clearTimerState();
+            showToast('⏭️ Task skipped. Moving to next task.', 'warning');
+            setTimeout(function () {
+                {% if next_task_url %}
+                window.location.href = "{{ next_task_url }}";
+                {% else %}
+                window.location.href = '/dashboard/';
+                {% endif %}
+            }, 1500);
+        }
+        function updatePausedUI() {
+            document.getElementById('pauseBtn').disabled = true;
+            document.getElementById('pauseBtn').style.display = 'none';
+            document.getElementById('startBtn').disabled = false;
+            document.getElementById('startBtn').style.display = 'inline-flex';
+            document.getElementById('startBtnText').textContent = 'Resume';
+            document.getElementById('startBtn').classList.add('resume');
+            updateStatus();
+        }
+
+        function updateRunningUI() {
+            document.getElementById('pauseBtn').disabled = false;
+            document.getElementById('pauseBtn').style.display = 'inline-flex';
+            document.getElementById('startBtn').disabled = true;
+            document.getElementById('startBtn').style.display = 'none';
+            updateStatus();
+        }
+
+        function updateIdleUI() {
+            document.getElementById('pauseBtn').disabled = true;
+            document.getElementById('pauseBtn').style.display = 'inline-flex';
+            document.getElementById('startBtn').disabled = false;
+            document.getElementById('startBtn').style.display = 'inline-flex';
+            document.getElementById('startBtnText').textContent = 'Start';
+            document.getElementById('startBtn').classList.remove('resume');
+            updateStatus();
+        }
+        function setPausedState(taskId, paused) {
+            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+            return fetch(SET_PAUSED_URL, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify({ task_id: taskId, paused: paused })
+            })
+                .then(function (response) { return response.json(); })
+                .catch(function (error) {
+                    console.error('Error in setPausedState:', error);
+                    throw error;
+                });
+        }
+
+        function removePausedState(taskId) {
+            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+            return fetch(REMOVE_PAUSED_URL, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify({ task_id: taskId })
+            })
+                .then(function (response) { return response.json(); })
+                .catch(function (error) {
+                    console.error('Error in removePausedState:', error);
+                    throw error;
+                });
+        }
+
+        function pauseAndGoBack() {
+            closePauseModal();
+
+            setPausedState(TASK_ID, true)
+                .then(function (data) {
+                    if (data.status === 'success') {
+                        showToast('⏸️ Task paused. You can resume later from the dashboard.', 'info');
+                        sessionStorage.setItem('pausedTask_' + TASK_ID, 'true');
+                        sessionStorage.setItem('pausedTaskData_' + TASK_ID, JSON.stringify({
+                            remainingSeconds: remainingSeconds,
+                            elapsedSeconds: elapsedSeconds,
+                            isPaused: true,
+                            taskId: TASK_ID
+                        }));
+                        setTimeout(function () {
+                            window.location.href = '/dashboard/';
+                        }, 1500);
+                    } else {
+                        showToast('❌ Failed to pause task. Please try again.', 'error');
+                    }
+                })
+                .catch(function (error) {
+                    console.error('Error:', error);
+                    setTimeout(function () {
+                        window.location.href = '/dashboard/';
+                    }, 1500);
+                });
+        }
+        function formatTime(seconds) {
+            const hrs = Math.floor(seconds / 3600);
+            const mins = Math.floor((seconds % 3600) / 60);
+            const secs = seconds % 60;
+            return String(hrs).padStart(2, '0') + ':' + String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+        }
+
+        function updateDisplay() {
+            document.getElementById('timerDisplay').textContent = formatTime(remainingSeconds);
+            const progress = (remainingSeconds / totalSeconds) * 100;
+            document.getElementById('timerProgress').style.width = progress + '%';
+            updateStatus();
+        }
+
+        function updateStatus() {
+            const dot = document.getElementById('statusDot');
+            const text = document.getElementById('statusText');
+            if (isRunning && !isPaused) {
+                dot.className = 'status-dot running';
+                text.textContent = 'Running';
+            } else if (isPaused) {
+                dot.className = 'status-dot paused';
+                text.textContent = 'Paused';
+            } else {
+                dot.className = 'status-dot idle';
+                text.textContent = 'Not started';
+            }
+        }
+
+        function handleStartOrResume() {
+            if (isPaused) {
+                resumeTimer();
+            } else if (!isRunning) {
+                startTimer();
+            }
+        }
+
+        function startTimer() {
+            if (isRunning) return;
+            showStartModal();
+        }
+
+        function runTimerLoop() {
+            timerInterval = setInterval(function () {
+                const now = Date.now();
+                elapsedSeconds = Math.floor((now - startTime) / 1000);
+                remainingSeconds = Math.max(0, totalSeconds - elapsedSeconds);
+                updateDisplay();
+
+                if (elapsedSeconds % 5 === 0 || remainingSeconds <= 0) {
+                    saveTimerState();
+                }
+
+                if (remainingSeconds <= 0) {
+                    clearInterval(timerInterval);
+                    timerInterval = null;
+                    isRunning = false;
+                    updateIdleUI();
+                    clearTimerState();
+                    showCompleteModal();
+                    showToast('⏰ Time is up! Great effort!', 'success');
+                }
+            }, 1000);
+        }
+
+        function confirmStart() {
+            hideStartModal();
+            if (isRunning) return;
+
+            isRunning = true;
+            isPaused = false;
+            startTime = Date.now() - elapsedSeconds * 1000;
+            updateRunningUI();
+            runTimerLoop();
+            showToast('⏱️ Timer started! Focus and study well!', 'info');
+            saveTimerState();
+        }
+
+        function handlePause() {
+            if (!isRunning || isPaused) return;
+
+            clearInterval(timerInterval);
+            timerInterval = null;
+            isRunning = false;
+            isPaused = true;
+            updatePausedUI();
+            saveTimerState();
+            showPauseConfirmationModal();
+        }
+
+        function resumeTimer() {
+            if (!isPaused) return;
+
+            isPaused = false;
+            isRunning = true;
+            startTime = Date.now() - elapsedSeconds * 1000;
+            updateRunningUI();
+            runTimerLoop();
+            showToast('▶️ Timer resumed!', 'info');
+            saveTimerState();
+        }
+
+        function confirmResume() {
+            closeResumeModal();
+            removePausedState(TASK_ID)
+                .then(function () { resumeTimer(); })
+                .catch(function (error) {
+                    console.error('Error:', error);
+                    resumeTimer();
+                });
+        }
+
+        function resetAndRestart() {
+            closeResumeModal();
+            resetTimer();
+            setTimeout(function () {
+                showStartModal();
+            }, 300);
+        }
+
+        function resetTimer() {
+            clearInterval(timerInterval);
+            timerInterval = null;
+            isRunning = false;
+            isPaused = false;
+            elapsedSeconds = 0;
+            remainingSeconds = totalSeconds;
+            clearTimerState();
+            updateIdleUI();
+            updateDisplay();
+            showToast('🔄 Timer reset', 'info');
+        }
+
+        function confirmCompleteFromPause() {
+            closePauseModal();
+            showCompleteModal();
+        }
+
+        function finishTask(redirectToNext) {
+            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+
+            removePausedState(TASK_ID)
+                .then(function () {
+                    return fetch(TOGGLE_TASK_URL, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': csrfToken
+                        },
+                        body: JSON.stringify({ task_id: TASK_ID, completed: true })
+                    });
+                })
+                .then(function (response) { return response.json(); })
+                .then(function (data) {
+                    if (data.status === 'success') {
+                        clearTimerState();
+                        sessionStorage.removeItem('pausedTask_' + TASK_ID);
+                        sessionStorage.removeItem('pausedTaskData_' + TASK_ID);
+                        showToast('✅ Task marked as completed! 🎉', 'success');
+                        setTimeout(function () {
+                            if (redirectToNext) {
+                                {% if next_task_url %}
+                                window.location.href = "{{ next_task_url }}";
+                                {% else %}
+                                window.location.href = '/dashboard/';
+                                {% endif %}
+                            } else {
+                                window.location.href = '/dashboard/';
+                            }
+                        }, 1500);
+                    } else {
+                        showToast('❌ ' + data.message, 'error');
+                    }
+                })
+                .catch(function (error) {
+                    console.error('Error:', error);
+                    showToast('❌ Something went wrong.', 'error');
+                });
+        }
+
+        function confirmComplete() {
+            closeCompleteModal();
+            finishTask(false);
+        }
+
+        function goBack() {
+            hideStartModal();
+            window.location.href = '/dashboard/';
+        }
+
+        function showToast(message, type) {
+            type = type || 'info';
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+
+            const colors = {
+                success: '#4CAF50',
+                error: '#FF6B6B',
+                warning: '#FFA94D',
+                info: '#6C63FF'
+            };
+
+            toast.style.cssText = 'background: ' + (colors[type] || colors.info) + '; color: white; padding: 0.75rem 1.5rem; border-radius: 8px; margin-top: 0.5rem; font-size: 0.9rem; font-weight: 500; box-shadow: 0 10px 40px rgba(0,0,0,0.3); animation: slideIn 0.3s ease; width: fit-content; max-width: 90%;';
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            setTimeout(function () {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(50px)';
+                toast.style.transition = 'all 0.3s ease';
+                setTimeout(function () { toast.remove(); }, 300);
+            }, 3000);
+        }
+        document.addEventListener('DOMContentLoaded', function () {
+            {% if is_completed %}
+            document.getElementById('startBtn').disabled = true;
+            document.getElementById('startBtn').style.display = 'none';
+            document.getElementById('pauseBtn').disabled = true;
+            document.getElementById('pauseBtn').style.display = 'none';
+            document.getElementById('resetBtn').disabled = true;
+            updateDisplay();
+            showToast('✅ This task is already completed!', 'success');
+            return;
+            {% endif %}
+            const pausedData = sessionStorage.getItem('pausedTaskData_' + TASK_ID);
+            if (pausedData) {
+                try {
+                    const data = JSON.parse(pausedData);
+                    if (data.isPaused && data.remainingSeconds > 0) {
+                        remainingSeconds = data.remainingSeconds;
+                        elapsedSeconds = data.elapsedSeconds;
+                        isPaused = true;
+                        isRunning = false;
+                        updatePausedUI();
+                        updateDisplay();
+                        saveTimerState();
+                        showToast('⏸️ Task is paused. Click "Resume" to continue.', 'info');
+                        sessionStorage.removeItem('pausedTask_' + TASK_ID);
+                        sessionStorage.removeItem('pausedTaskData_' + TASK_ID);
+                        setTimeout(showResumeModal, 800);
+                        return;
+                    }
+                } catch (e) {
+                    console.error('Error restoring paused hand-off state:', e);
+                }
+            }
+            const stateRestored = restoreTimerState();
+
+            if (stateRestored && isPaused) {
+                updatePausedUI();
+                updateDisplay();
+                showToast('⏸️ Task is paused. Click "Resume" to continue.', 'info');
+                return;
+            }
+
+            if (stateRestored && isRunning && remainingSeconds > 0) {
+                updateRunningUI();
+                updateDisplay();
+                startTime = Date.now() - elapsedSeconds * 1000;
+                runTimerLoop();
+                showToast('⏱️ Timer resumed from previous session.', 'info');
+                return;
+            }
+
+            if (stateRestored && remainingSeconds === 0) {
+                updateIdleUI();
+                updateDisplay();
+                showToast('⏰ Timer was completed in previous session.', 'info');
+                setTimeout(showCompleteModal, 800);
+                return;
+            }
+            updateIdleUI();
+            updateDisplay();
+            setTimeout(showStartModal, 500);
+        });
+        window.addEventListener('beforeunload', function () {
+            if (isRunning || isPaused) {
+                saveTimerState();
+            }
+        });
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                hideStartModal();
+                closePauseConfirmation();
+                closePauseModal();
+                closeResumeModal();
+                closeCompleteModal();
+                closeMoveNextModal();
+                closeSkipWarning();
+                closeResetConfirmation();
+                closeLogoutModal();
+            }
+            if (e.key === ' ' || e.key === 'Space') {
+                e.preventDefault();
+                if (isPaused) {
+                    resumeTimer();
+                } else if (!isRunning && !isPaused) {
+                    startTimer();
+                } else if (isRunning && !isPaused) {
+                    handlePause();
+                }
+            }
+        });
+
+        console.log('%c⏱️ MyApp - Task Timer', 'font-size: 20px; font-weight: bold; color: #6C63FF;');
+        console.log('%cFocus and conquer your study goals!', 'font-size: 14px; color: #6B6B8A;');
+    </script>
+</body>
+
+</html>
