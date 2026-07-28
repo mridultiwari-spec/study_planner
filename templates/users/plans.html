@@ -7,7 +7,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ title }} - MyApp</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
+        rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
     <link rel="stylesheet" href="{% static 'css/plans.css' %}">
 </head>
@@ -35,6 +36,10 @@
                 <a href="{% url 'users:plans' %}" class="nav-item active">
                     <i class="fas fa-calendar-check"></i>
                     <span>Plans</span>
+                </a>
+                <a href="{% url 'users:stats' %}" class="nav-item">
+                    <i class="fas fa-chart-pie"></i>
+                    <span>Stats</span>
                 </a>
                 <!-- <button type="button" class="nav-item logout" onclick="showLogoutModal()">
                     <i class="fas fa-sign-out-alt"></i>
@@ -85,20 +90,25 @@
                             </div>
                             <div class="calendar-grid">
                                 {% for week in calendar_data %}
-                                    <div class="calendar-week">
-                                        {% for day in week %}
-                                            {% if day.day %}
-                                                <div class="calendar-day {{ day.css_class }}" title="{{ day.date|date:'M d, Y' }}">
-                                                    {{ day.day }}
-                                                    {% if 'today' in day.css_class %}
-                                                        <span class="today-indicator"></span>
-                                                    {% endif %}
-                                                </div>
-                                            {% else %}
-                                                <div class="calendar-day empty"></div>
+                                <div class="calendar-week">
+                                    {% for day in week %}
+                                    {% if day.day %}
+                                    <div class="calendar-day {{ day.css_class }} {% if day.date and day.date <= today %}clickable{% endif %}"
+                                        title="{{ day.date|date:'M d, Y' }}"
+                                        onclick="showDateHistory('{{ day.date|date:'Y-m-d' }}')"
+                                        data-date="{{ day.date|date:'Y-m-d' }}">
+                                        {{ day.day }}
+                                        {% if 'today' in day.css_class %}
+                                        <span class="today-indicator"></span>
+                                        {% endif %}
+                                        {% if day.date and day.date <= today %} <span class="click-hint">👆</span>
                                             {% endif %}
-                                        {% endfor %}
                                     </div>
+                                    {% else %}
+                                    <div class="calendar-day empty"></div>
+                                    {% endif %}
+                                    {% endfor %}
+                                </div>
                                 {% endfor %}
                             </div>
                         </div>
@@ -154,21 +164,21 @@
                         </div>
                         <div class="tasks-summary-list">
                             {% if tasks %}
-                                {% for task in tasks|slice:":4" %}
-                                    <div class="task-summary-item {% if task.is_completed %}completed{% endif %}">
-                                        <span class="task-dot {% if task.is_completed %}done{% endif %}"></span>
-                                        <span class="task-summary-title">{{ task.title|truncatechars:25 }}</span>
-                                        <span class="task-summary-hours">{{ task.estimated_hours }}h</span>
-                                    </div>
-                                {% endfor %}
-                                {% if tasks|length > 4 %}
-                                    <div class="task-summary-more">+{{ tasks|length|add:"-4" }} more</div>
-                                {% endif %}
+                            {% for task in tasks|slice:":4" %}
+                            <div class="task-summary-item {% if task.is_completed %}completed{% endif %}">
+                                <span class="task-dot {% if task.is_completed %}done{% endif %}"></span>
+                                <span class="task-summary-title">{{ task.title|truncatechars:25 }}</span>
+                                <span class="task-summary-hours">{{ task.estimated_hours }}h</span>
+                            </div>
+                            {% endfor %}
+                            {% if tasks|length > 4 %}
+                            <div class="task-summary-more">+{{ tasks|length|add:"-4" }} more</div>
+                            {% endif %}
                             {% else %}
-                                <div class="task-summary-empty">
-                                    <i class="fas fa-check-circle"></i>
-                                    <span>No tasks</span>
-                                </div>
+                            <div class="task-summary-empty">
+                                <i class="fas fa-check-circle"></i>
+                                <span>No tasks</span>
+                            </div>
                             {% endif %}
                         </div>
                     </div>
@@ -184,6 +194,61 @@
             <div class="modal-actions">
                 <button class="btn btn-secondary" onclick="closeLogoutModal()">Cancel</button>
                 <button class="btn btn-danger" onclick="confirmLogout()">Logout</button>
+            </div>
+        </div>
+    </div>
+    <!-- Date History Modal -->
+    <div class="modal-overlay date-history-modal" id="dateHistoryModal">
+        <div class="modal-box">
+            <button class="modal-close-btn" onclick="closeDateHistory()">
+                <i class="fas fa-times"></i>
+            </button>
+
+            <!-- Header -->
+            <div class="history-date-header">
+                <div class="date-display">
+                    <span id="historyDateDisplay">Loading...</span>
+                    <span class="day-name" id="historyDayDisplay"></span>
+                </div>
+                <span class="status-badge" id="historyStatusBadge">Loading...</span>
+            </div>
+
+            <!-- Stats Grid -->
+            <div class="history-stats-grid">
+                <div class="history-stat-item">
+                    <span class="stat-value" id="historyCompletion">--</span>
+                    <span class="stat-label">Completion</span>
+                </div>
+                <div class="history-stat-item">
+                    <span class="stat-value" id="historyTasks">--</span>
+                    <span class="stat-label">Tasks</span>
+                </div>
+                <div class="history-stat-item">
+                    <span class="stat-value" id="historyHours">--</span>
+                    <span class="stat-label">Hours</span>
+                </div>
+            </div>
+
+            <!-- Mood Section -->
+            <div class="history-mood-section" id="historyMoodSection">
+                <span class="mood-emoji" id="historyMoodEmoji">🤔</span>
+                <div class="mood-info">
+                    <div class="mood-name" id="historyMoodName">Not Set</div>
+                    <div class="mood-energy" id="historyMoodEnergy">⚡ Energy: --/5</div>
+                </div>
+            </div>
+
+            <!-- Tasks List -->
+            <div id="historyTasksContainer">
+                <div class="history-loading" id="historyLoading">
+                    <div class="spinner"></div>
+                    <p>Loading history...</p>
+                </div>
+                <div id="historyTasksList" style="display: none;"></div>
+                <div class="history-empty-state" id="historyEmptyState" style="display: none;">
+                    <i class="fas fa-calendar-day"></i>
+                    <p id="historyEmptyMessage">No activity recorded for this date.</p>
+                </div>
             </div>
         </div>
     </div>
@@ -214,7 +279,7 @@
             form.submit();
         }
 
-        document.getElementById('logoutModal').addEventListener('click', function(e) {
+        document.getElementById('logoutModal').addEventListener('click', function (e) {
             if (e.target === this) closeLogoutModal();
         });
 
@@ -262,6 +327,206 @@
                 toast.style.transition = 'all 0.3s ease';
                 setTimeout(() => toast.remove(), 300);
             }, 3000);
+        }
+
+        // ============================================================
+        // DATE HISTORY FUNCTIONALITY
+        // ============================================================
+
+        let currentHistoryDate = null;
+
+        function showDateHistory(dateStr) {
+            currentHistoryDate = dateStr;
+            const modal = document.getElementById('dateHistoryModal');
+            const loading = document.getElementById('historyLoading');
+            const tasksList = document.getElementById('historyTasksList');
+            const emptyState = document.getElementById('historyEmptyState');
+
+            // Reset UI
+            loading.style.display = 'block';
+            tasksList.style.display = 'none';
+            tasksList.innerHTML = '';
+            emptyState.style.display = 'none';
+
+            // Show modal
+            modal.style.display = 'flex';
+
+            // Format date for display
+            const dateObj = new Date(dateStr + 'T00:00:00');
+            const options = { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' };
+            document.getElementById('historyDateDisplay').textContent = dateObj.toLocaleDateString('en-US', options);
+            document.getElementById('historyDayDisplay').textContent = dateObj.toLocaleDateString('en-US', { weekday: 'short' });
+
+            // Fetch data
+            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+
+            fetch(`/plans/date-history/?date=${dateStr}`, {
+                method: 'GET',
+                headers: {
+                    'X-CSRFToken': csrfToken,
+                    'Content-Type': 'application/json',
+                }
+            })
+                .then(response => response.json())
+                .then(data => {
+                    loading.style.display = 'none';
+
+                    if (data.status === 'error') {
+                        showToast('❌ ' + data.message, 'error');
+                        emptyState.style.display = 'block';
+                        document.getElementById('historyEmptyMessage').textContent = data.message || 'Error loading history.';
+                        return;
+                    }
+
+                    // Update status badge
+                    const statusBadge = document.getElementById('historyStatusBadge');
+                    if (data.is_future) {
+                        statusBadge.textContent = 'Future';
+                        statusBadge.className = 'status-badge future';
+                    } else if (data.is_archived) {
+                        statusBadge.textContent = 'Archived';
+                        statusBadge.className = 'status-badge archived';
+                    } else if (data.has_full_plan) {
+                        const status = data.status?.display || 'Unknown';
+                        statusBadge.textContent = status;
+                        statusBadge.className = `status-badge ${status.toLowerCase()}`;
+                    } else if (data.has_plan) {
+                        statusBadge.textContent = 'No Plan';
+                        statusBadge.className = 'status-badge pending';
+                    } else {
+                        statusBadge.textContent = 'No Activity';
+                        statusBadge.className = 'status-badge pending';
+                    }
+
+                    // Update stats
+                    const completion = data.completion_percentage || 0;
+                    document.getElementById('historyCompletion').textContent = completion > 0 ? `${Math.round(completion)}%` : '--';
+                    document.getElementById('historyTasks').textContent = data.total_tasks || 0;
+                    document.getElementById('historyHours').textContent = data.study_hours ? `${data.study_hours}h` : '--';
+
+                    // Update mood
+                    if (data.mood) {
+                        document.getElementById('historyMoodEmoji').textContent = data.mood.emoji || '🤔';
+                        document.getElementById('historyMoodName').textContent = data.mood.display || 'Not Set';
+                        document.getElementById('historyMoodEnergy').textContent = `⚡ Energy: ${data.mood.energy || 3}/5`;
+                        document.getElementById('historyMoodSection').style.display = 'flex';
+                    } else {
+                        document.getElementById('historyMoodSection').style.display = 'none';
+                    }
+
+                    // Update tasks
+                    const tasks = data.tasks || [];
+                    if (tasks.length > 0) {
+                        tasksList.style.display = 'block';
+                        let tasksHTML = '<div class="history-tasks-list">';
+                        tasks.forEach(task => {
+                            const isCompleted = task.is_completed || false;
+                            const statusIcon = isCompleted ? '✅' : '⏳';
+                            const statusClass = isCompleted ? 'completed' : '';
+                            tasksHTML += `
+                    <div class="history-task-item ${statusClass}">
+                        <span class="task-status-icon ${isCompleted ? 'done' : 'pending'}">${statusIcon}</span>
+                        <span class="task-title">${task.title || 'Untitled Task'}</span>
+                        ${task.subject ? `<span class="task-subject">${task.subject}</span>` : ''}
+                        <span class="task-hours">${task.estimated_hours || 0}h</span>
+                    </div>
+                `;
+                        });
+                        tasksHTML += '</div>';
+                        tasksList.innerHTML = tasksHTML;
+                    } else if (data.has_full_plan) {
+                        // Plan exists but no tasks (shouldn't happen, but handle gracefully)
+                        emptyState.style.display = 'block';
+                        document.getElementById('historyEmptyMessage').textContent = 'No tasks found for this date.';
+                    } else if (data.is_future) {
+                        emptyState.style.display = 'block';
+                        document.getElementById('historyEmptyMessage').textContent = 'This date is in the future. Come back later!';
+                    } else {
+                        emptyState.style.display = 'block';
+                        document.getElementById('historyEmptyMessage').textContent = data.message || 'No activity recorded for this date.';
+                    }
+                })
+                .catch(error => {
+                    console.error('Error fetching date history:', error);
+                    loading.style.display = 'none';
+                    emptyState.style.display = 'block';
+                    document.getElementById('historyEmptyMessage').textContent = 'Error loading history. Please try again.';
+                    showToast('❌ Error loading history', 'error');
+                });
+        }
+
+        function closeDateHistory() {
+            document.getElementById('dateHistoryModal').style.display = 'none';
+            currentHistoryDate = null;
+        }
+
+        // Close modal on overlay click
+        document.getElementById('dateHistoryModal').addEventListener('click', function (e) {
+            if (e.target === this) {
+                closeDateHistory();
+            }
+        });
+
+        // Close modal on Escape key
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                closeDateHistory();
+            }
+        });
+
+        // Update the existing prevMonth/nextMonth functions
+        function prevMonth() {
+            // Get current month from the header
+            const monthHeader = document.querySelector('.month-nav span');
+            if (!monthHeader) return;
+
+            const parts = monthHeader.textContent.trim().split(' ');
+            const monthName = parts[0];
+            const year = parseInt(parts[1]);
+
+            const monthIndex = ['January', 'February', 'March', 'April', 'May', 'June',
+                'July', 'August', 'September', 'October', 'November', 'December']
+                .indexOf(monthName);
+
+            let newMonth = monthIndex - 1;
+            let newYear = year;
+            if (newMonth < 0) {
+                newMonth = 11;
+                newYear = year - 1;
+            }
+
+            fetchCalendarData(newMonth + 1, newYear);
+        }
+
+        function nextMonth() {
+            const monthHeader = document.querySelector('.month-nav span');
+            if (!monthHeader) return;
+
+            const parts = monthHeader.textContent.trim().split(' ');
+            const monthName = parts[0];
+            const year = parseInt(parts[1]);
+
+            const monthIndex = ['January', 'February', 'March', 'April', 'May', 'June',
+                'July', 'August', 'September', 'October', 'November', 'December']
+                .indexOf(monthName);
+
+            let newMonth = monthIndex + 1;
+            let newYear = year;
+            if (newMonth > 11) {
+                newMonth = 0;
+                newYear = year + 1;
+            }
+
+            fetchCalendarData(newMonth + 1, newYear);
+        }
+
+        function fetchCalendarData(month, year) {
+            // Show loading state
+            showToast('📅 Loading calendar...', 'info');
+
+            // This would need a backend endpoint to fetch calendar data for a specific month
+            // For now, we'll reload the page with query parameters
+            window.location.href = `/plans/?month=${month}&year=${year}`;
         }
 
         console.log('%c📋 MyApp - Study Plans', 'font-size: 20px; font-weight: bold; color: #6C63FF;');

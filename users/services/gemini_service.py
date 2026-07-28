@@ -98,12 +98,10 @@ class GeminiPlanGenerator:
         """
         Build the prompt for Gemini API
         """
-        # Get user info
         exam_type = user_profile.get_target_examination_display() if user_profile.target_examination else "JEE"
         coaching_name = user_profile.get_coaching_name_display() if user_profile.has_coaching else "No coaching"
         batch = user_profile.get_coaching_batch_display() if user_profile.coaching_batch else "N/A"
         
-        # Calculate days left if exam date exists
         days_left = 0
         if user_profile.expected_exam_date:
             days_left = (user_profile.expected_exam_date - date.today()).days
@@ -170,7 +168,7 @@ No plan was recorded for yesterday.
             prompt += "\nNo plan was recorded for yesterday.\n"
         
         mood_display_map = {
-            'HAPPY': 'Happy',
+            'ENERGETIC': 'Energetic',
             'FOCUSED': 'Focused',
             'NEUTRAL': 'Neutral',
             'TIRED': 'Tired',

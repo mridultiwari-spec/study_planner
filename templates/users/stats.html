@@ -1,0 +1,398 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stats - MyApp</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+    <link rel="stylesheet" href="{% static 'css/stats.css' %}">
+</head>
+<body>
+    <div class="dashboard-container">
+        <aside class="sidebar">
+            <div class="sidebar-brand">
+                <i class="fas fa-rocket"></i>
+                <span>MyApp</span>
+            </div>
+            <nav class="sidebar-nav">
+                <a href="{% url 'myapp:dashboard' %}" class="nav-item">
+                    <i class="fas fa-home"></i>
+                    <span>Home</span>
+                </a>
+                <a href="{% url 'users:progress' %}" class="nav-item">
+                    <i class="fas fa-chart-line"></i>
+                    <span>Progress</span>
+                </a>
+                <a href="{% url 'users:plans' %}" class="nav-item">
+                    <i class="fas fa-calendar-check"></i>
+                    <span>Plans</span>
+                </a>
+                <a href="{% url 'users:stats' %}" class="nav-item active">
+                    <i class="fas fa-gauge-high"></i>
+                    <span>Stats</span>
+                </a>
+            </nav>
+            <div class="sidebar-footer">
+                <a href="{% url 'users:profile' %}" class="nav-item">
+                    <div class="user-info">
+                        <div class="user-avatar">{{ display_name|first|upper }}</div>
+                        <div class="user-details">
+                            <span class="user-name">{{ display_name }}</span>
+                            <span class="user-role">User</span>
+                        </div>
+                    </div>
+                </a>
+                <a href="{% url 'users:logout' %}" class="nav-item logout">
+                    <i class="fas fa-sign-out-alt"></i>
+                    <span>Logout</span>
+                </a>
+            </div>
+        </aside>
+
+        <main class="main-content">
+            <header class="main-header stats-page-header">
+                <div>
+                    <span class="eyebrow">Study Analytics</span>
+                    <h1>Your Stats</h1>
+                    <p class="header-subtitle">A read-out of your pace, patterns, and what's ahead</p>
+                </div>
+                <div class="header-actions">
+                    <span class="date">{{ today|date:"l, F j, Y" }}</span>
+                </div>
+            </header>
+            <div class="chip-strip">
+                <div class="chip">
+                    <div class="chip-icon" style="background: rgba(108,99,255,0.15); color:#6C63FF;"><i class="fas fa-graduation-cap"></i></div>
+                    <div>
+                        <div class="chip-value">{{ overall_progress }}%</div>
+                        <div class="chip-label">Syllabus Done</div>
+                    </div>
+                </div>
+                <div class="chip">
+                    <div class="chip-icon" style="background: rgba(255,101,132,0.15); color:#FF6584;"><i class="fas fa-fire"></i></div>
+                    <div>
+                        <div class="chip-value">{{ streak }}</div>
+                        <div class="chip-label">Day Streak</div>
+                    </div>
+                </div>
+                <div class="chip">
+                    <div class="chip-icon" style="background: rgba(45,212,191,0.15); color:#2DD4BF;"><i class="fas fa-clock"></i></div>
+                    <div>
+                        <div class="chip-value">{{ all_time.total_hours_studied }}h</div>
+                        <div class="chip-label">Total Studied</div>
+                    </div>
+                </div>
+                <div class="chip">
+                    <div class="chip-icon" style="background: rgba(255,180,84,0.15); color:#FFB454;"><i class="fas fa-list-check"></i></div>
+                    <div>
+                        <div class="chip-value">{{ backlog_pending_count }}</div>
+                        <div class="chip-label">Backlog Open</div>
+                    </div>
+                </div>
+            </div>
+            <div class="bento">
+                <div class="panel span-12">
+                    <div class="panel-label">
+                        <h2><i class="fas fa-gauge-high"></i> Syllabus Completion Forecast</h2>
+                        <span class="panel-meta">Based on last {{ forecast.daily_pace|default:"0" }} topics/day pace</span>
+                    </div>
+                    <div class="gauge-panel">
+                        <div class="gauge-wrap">
+                            <canvas id="paceGauge"></canvas>
+                            <div class="gauge-readout">
+                                {% if forecast.completion_chance_percent is not None %}
+                                <div class="gauge-pct">{{ forecast.completion_chance_percent }}<span class="gauge-pct-sign">%</span></div>
+                                {% else %}
+                                <div class="gauge-pct">--</div>
+                                {% endif %}
+                                <div class="gauge-sub">On-Track Chance</div>
+                            </div>
+                        </div>
+                        <div>
+                            <p class="forecast-status">{{ forecast.status_label }}</p>
+                            <div class="forecast-facts">
+                                <div class="forecast-fact">
+                                    <div class="fact-num">{{ forecast.completed_subtopics }}/{{ forecast.total_subtopics }}</div>
+                                    <div class="fact-label">Sub-topics done</div>
+                                </div>
+                                <div class="forecast-fact">
+                                    <div class="fact-num">{{ forecast.daily_pace }}</div>
+                                    <div class="fact-label">Topics / day</div>
+                                </div>
+                                {% if forecast.has_exam_date and forecast.days_until_exam is not None %}
+                                <div class="forecast-fact">
+                                    <div class="fact-num">{{ forecast.days_until_exam }}d</div>
+                                    <div class="fact-label">Until exam</div>
+                                </div>
+                                {% else %}
+                                <div class="forecast-fact">
+                                    <div class="fact-num">{{ forecast.projected_days_needed|default:"--" }}</div>
+                                    <div class="fact-label">Days needed</div>
+                                </div>
+                                {% endif %}
+                            </div>
+                            {% if not forecast.has_exam_date %}
+                            <div class="forecast-note"><i class="fas fa-circle-info"></i> Add your expected exam date in your profile for a full countdown.</div>
+                            {% elif forecast.projected_completion_date %}
+                            <div class="forecast-note"><i class="fas fa-calendar-check"></i> Projected finish: {{ forecast.projected_completion_date|date:"M j, Y" }}</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="bento">
+                <div class="panel span-8">
+                    <div class="panel-label">
+                        <h2><i class="fas fa-chart-column"></i> Weekly Study Hours</h2>
+                        <span class="panel-meta">Last 8 weeks</span>
+                    </div>
+                    <div class="chart-wrap tall"><canvas id="weeklyHoursChart"></canvas></div>
+                </div>
+                <div class="panel span-4">
+                    <div class="panel-label">
+                        <h2><i class="fas fa-layer-group"></i> At a Glance</h2>
+                    </div>
+                    <div class="rail-stat">
+                        <span class="rail-stat-label"><i class="fas fa-calendar-day"></i> Active days</span>
+                        <span class="rail-stat-value">{{ all_time.total_active_days }}</span>
+                    </div>
+                    <div class="rail-stat">
+                        <span class="rail-stat-label"><i class="fas fa-check-double"></i> Tasks completed</span>
+                        <span class="rail-stat-value">{{ all_time.total_tasks_completed }}</span>
+                    </div>
+                    <div class="rail-stat">
+                        <span class="rail-stat-label"><i class="fas fa-hourglass-half"></i> Avg hrs / active day</span>
+                        <span class="rail-stat-value">{{ all_time.avg_hours_per_day }}h</span>
+                    </div>
+                    <div class="rail-stat">
+                        <span class="rail-stat-label"><i class="fas fa-book-bookmark"></i> Chapters completed</span>
+                        <span class="rail-stat-value">{{ completed_chapters }}/{{ total_chapters }}</span>
+                    </div>
+                </div>
+            </div>
+            <div class="bento">
+                <div class="panel span-12">
+                    <div class="panel-label">
+                        <h2><i class="fas fa-chart-line"></i> Daily Completion Rate</h2>
+                        <span class="panel-meta">Last 30 days</span>
+                    </div>
+                    <div class="chart-wrap"><canvas id="dailyCompletionChart"></canvas></div>
+                </div>
+            </div>
+            <div class="flex-row">
+                <div class="panel flex-basis-wide">
+                    <div class="panel-label">
+                        <h2><i class="fas fa-book-open"></i> Subject-wise Completion</h2>
+                    </div>
+                    {% if subject_stats_json == '[]' %}
+                    <div class="empty-note"><i class="fas fa-book"></i>No subject data yet — start completing tasks to see this fill in.</div>
+                    {% else %}
+                    <div class="chart-wrap short"><canvas id="subjectChart"></canvas></div>
+                    {% endif %}
+                </div>
+                <div class="panel flex-basis-equal">
+                    <div class="panel-label">
+                        <h2><i class="fas fa-face-smile"></i> Energy status</h2>
+                    </div>
+                    {% if mood_distribution_json == '[]' %}
+                    <div class="empty-note"><i class="fas fa-face-meh"></i>No mood data yet.</div>
+                    {% else %}
+                    <div class="chart-wrap short"><canvas id="moodChart"></canvas></div>
+                    {% endif %}
+                </div>
+                <div class="panel flex-basis-equal">
+                    <div class="panel-label">
+                        <h2><i class="fas fa-triangle-exclamation"></i> Backlog</h2>
+                    </div>
+                    {% if backlog_breakdown_json == '[]' %}
+                    <div class="empty-note"><i class="fas fa-thumbs-up"></i>No backlog — you're caught up!</div>
+                    {% else %}
+                    <div class="chart-wrap short"><canvas id="backlogChart"></canvas></div>
+                    {% endif %}
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const weeklyTrend = {{ weekly_trend_json|safe }};
+        const dailyTrend = {{ daily_trend_json|safe }};
+        const subjectStats = {{ subject_stats_json|safe }};
+        const moodDistribution = {{ mood_distribution_json|safe }};
+        const backlogBreakdown = {{ backlog_breakdown_json|safe }};
+        const forecastPct = {{ forecast.completion_chance_percent|default:"null" }};
+
+        Chart.defaults.color = '#6B6B8A';
+        Chart.defaults.font.family = "'Inter', sans-serif";
+        Chart.defaults.borderColor = 'rgba(255,255,255,0.06)';
+
+        const gridStyle = { color: 'rgba(255,255,255,0.05)' };
+        const tooltipStyle = {
+            backgroundColor: '#0F0F1E',
+            titleFont: { family: "'JetBrains Mono', monospace", size: 11 },
+            bodyFont: { family: "'JetBrains Mono', monospace", size: 12 },
+            padding: 10,
+            cornerRadius: 8,
+            borderColor: 'rgba(255,255,255,0.1)',
+            borderWidth: 1,
+        };
+
+        (function renderGauge() {
+            const ctx = document.getElementById('paceGauge');
+            const pct = forecastPct === null ? 0 : forecastPct;
+            const gaugeColor = pct >= 70 ? '#4CAF50' : pct >= 40 ? '#FFB454' : '#FF6B6B';
+
+            new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    datasets: [{
+                        data: [pct, 100 - pct],
+                        backgroundColor: [gaugeColor, 'rgba(255,255,255,0.07)'],
+                        borderWidth: 0,
+                    }]
+                },
+                options: {
+                    rotation: -90,
+                    circumference: 360,
+                    cutout: '78%',
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: { legend: { display: false }, tooltip: { enabled: false } },
+                    animation: { animateRotate: true, duration: 900 }
+                }
+            });
+        })();
+
+        new Chart(document.getElementById('weeklyHoursChart'), {
+            type: 'bar',
+            data: {
+                labels: weeklyTrend.map(w => w.label),
+                datasets: [{
+                    label: 'Hours Studied',
+                    data: weeklyTrend.map(w => w.hours),
+                    backgroundColor: '#6C63FF',
+                    hoverBackgroundColor: '#8B83FF',
+                    borderRadius: 5,
+                    maxBarThickness: 34,
+                }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: { legend: { display: false }, tooltip: tooltipStyle },
+                scales: {
+                    x: { grid: { display: false } },
+                    y: { grid: gridStyle, beginAtZero: true }
+                }
+            }
+        });
+
+        new Chart(document.getElementById('dailyCompletionChart'), {
+            type: 'line',
+            data: {
+                labels: dailyTrend.map(d => d.label),
+                datasets: [{
+                    label: 'Completion %',
+                    data: dailyTrend.map(d => d.completion),
+                    borderColor: '#FF6584',
+                    backgroundColor: 'rgba(255,101,132,0.08)',
+                    fill: true,
+                    tension: 0.35,
+                    pointRadius: 0,
+                    pointHoverRadius: 5,
+                    pointHoverBackgroundColor: '#FF6584',
+                    borderWidth: 2,
+                }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: { legend: { display: false }, tooltip: tooltipStyle },
+                scales: {
+                    x: { grid: { display: false }, ticks: { maxTicksLimit: 8 } },
+                    y: { min: 0, max: 100, grid: gridStyle }
+                }
+            }
+        });
+
+        if (subjectStats.length) {
+            new Chart(document.getElementById('subjectChart'), {
+                type: 'bar',
+                data: {
+                    labels: subjectStats.map(s => s.subject),
+                    datasets: [{
+                        label: 'Completion %',
+                        data: subjectStats.map(s => s.percentage),
+                        backgroundColor: '#2DD4BF',
+                        borderRadius: 5,
+                        maxBarThickness: 22,
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false }, tooltip: tooltipStyle },
+                    scales: {
+                        x: { min: 0, max: 100, grid: gridStyle },
+                        y: { grid: { display: false } }
+                    }
+                }
+            });
+        }
+
+        if (moodDistribution.length) {
+            new Chart(document.getElementById('moodChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: moodDistribution.map(m => m.label),
+                    datasets: [{
+                        data: moodDistribution.map(m => m.count),
+                        backgroundColor: ['#6C63FF', '#FF6584', '#2DD4BF', '#FFB454', '#8B83FF', '#4CAF50', '#FF6B6B'],
+                        borderWidth: 2,
+                        borderColor: '#1A1A30',
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    cutout: '60%',
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { boxWidth: 9, font: { size: 10 }, padding: 8 }
+                        },
+                        tooltip: tooltipStyle
+                    }
+                }
+            });
+        }
+
+        if (backlogBreakdown.length) {
+            new Chart(document.getElementById('backlogChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: backlogBreakdown.map(b => b.label),
+                    datasets: [{
+                        data: backlogBreakdown.map(b => b.count),
+                        backgroundColor: ['#FF6B6B', '#FFB454', '#4CAF50'],
+                        borderWidth: 2,
+                        borderColor: '#1A1A30',
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    cutout: '60%',
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { boxWidth: 9, font: { size: 10 }, padding: 8 }
+                        },
+                        tooltip: tooltipStyle
+                    }
+                }
+            });
+        }
+    </script>
+</body>
+</html>

@@ -33,6 +33,10 @@
                     <i class="fas fa-calendar-check"></i>
                     <span>Plans</span>
                 </a>
+                <a href="{% url 'users:stats' %}" class="nav-item">
+                    <i class="fas fa-chart-pie"></i>
+                    <span>Stats</span>
+                </a>
             </nav>
 
             <div class="sidebar-footer">
@@ -62,78 +66,85 @@
                     <span class="date">{{ now|date:"l, F j, Y" }}</span>
                 </div>
             </header>
-            <section class="stats-grid">
+
+            <!-- Stats Grid - 3 Cards -->
+            <section class="stats-grid" style="grid-template-columns: repeat(3, 1fr);">
+                <!-- Card 1: Study Streak -->
                 <div class="stat-card">
-                    <div class="stat-icon" style="background: rgba(108, 99, 255, 0.1); color: #6C63FF;">
+                    <div class="stat-icon"
+                        style="background: linear-gradient(135deg, rgba(255, 101, 132, 0.2), rgba(255, 101, 132, 0.05)); color: #FF6584;">
+                        <i class="fas fa-fire"></i>
+                    </div>
+                    <div class="stat-info">
+                        <span class="stat-number" style="font-size: 1.5rem; font-weight: 800; color: var(--white);">{{ streak|default:"0" }}</span>
+                        <span class="stat-label" style="font-size: 0.7rem; color: var(--gray);">Day Streak</span>
+                    </div>
+                    <div class="stat-trend" style="font-size: 0.7rem; color: #FF6584; margin-top: 0.25rem;">
+                        <i class="fas fa-arrow-up"></i>
+                        <span>🔥 {{ streak|default:"0" }} days</span>
+                    </div>
+                </div>
+
+                <!-- Card 2: Energy Level -->
+                <div class="stat-card">
+                    <div class="stat-icon"
+                        style="background: linear-gradient(135deg, rgba(76, 175, 80, 0.2), rgba(76, 175, 80, 0.05)); color: #4CAF50;">
                         <i class="fas fa-smile"></i>
                     </div>
                     <div class="stat-info">
-                        <h3>Energy</h3>
-                        <p>
+                        <span class="stat-number" style="font-size: 1.5rem; font-weight: 800; color: var(--white);">
                             {% if has_mood %}
-                                {{ mood_emoji|default:"🤔" }} {{ mood_display|default:"Not Set" }}
+                                {{ mood_emoji|default:"😊" }} {{ mood_display|default:"Not Set" }}
                             {% else %}
-                                😊 Not Set
+                                Not Set
                             {% endif %}
-                        </p>
-                        <div class="stat-sub">
-                            <i class="fas fa-bolt"></i>
+                        </span>
+                        <span class="stat-label" style="font-size: 0.7rem; color: var(--gray);">Energy Level</span>
+                    </div>
+                    <div class="stat-trend" style="font-size: 0.7rem; color: #4CAF50; margin-top: 0.25rem;">
+                        <i class="fas fa-bolt"></i>
+                        <span>
                             {% if has_mood %}
-                                Energy: {{ energy_level|default:"3" }}/5
+                                {{ energy_level|default:"3" }}/5
                             {% else %}
-                                Energy: --/5
+                                --/5
                             {% endif %}
-                        </div>
+                        </span>
                     </div>
                 </div>
+
+                <!-- Card 3: Tasks Progress -->
                 <div class="stat-card">
-                    <div class="stat-icon" style="background: rgba(76, 175, 80, 0.1); color: #4CAF50;">
+                    <div class="stat-icon"
+                        style="background: linear-gradient(135deg, rgba(108, 99, 255, 0.2), rgba(108, 99, 255, 0.05)); color: #6C63FF;">
                         <i class="fas fa-tasks"></i>
                     </div>
                     <div class="stat-info">
-                        <h3>Tasks Progress</h3>
-                        <p>
+                        <span class="stat-number" style="font-size: 1.5rem; font-weight: 800; color: var(--white);">
                             {% if has_full_plan %}
                                 {{ completed_tasks }}/{{ total_tasks }}
                             {% else %}
                                 0/0
                             {% endif %}
-                        </p>
-                        <div class="stat-sub">
-                            <i class="fas fa-check-circle"></i>
+                        </span>
+                        <span class="stat-label" style="font-size: 0.7rem; color: var(--gray);">Tasks Progress</span>
+                    </div>
+                    <div class="stat-trend" style="font-size: 0.7rem; color: #6C63FF; margin-top: 0.25rem;">
+                        <i class="fas fa-check-circle"></i>
+                        <span>
                             {% if has_full_plan %}
                                 {{ completed_tasks }} completed
                             {% else %}
                                 No tasks yet
                             {% endif %}
-                        </div>
-                    </div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-icon" style="background: rgba(255, 169, 77, 0.1); color: #FFA94D;">
-                        <i class="fas fa-fire"></i>
-                    </div>
-                    <div class="stat-info">
-                        <h3>Study Streak</h3>
-                        <p>
-                            {% if streak %}
-                                {{ streak }} 🔥
-                            {% else %}
-                                0 🔥
-                            {% endif %}
-                        </p>
-                        <div class="stat-sub">
-                            <i class="fas fa-calendar-day"></i>
-                            {% if streak %}
-                                {{ streak }} day{{ streak|pluralize }} streak!
-                            {% else %}
-                                Start your streak today!
-                            {% endif %}
-                        </div>
+                        </span>
                     </div>
                 </div>
             </section>
+
+            <!-- Dashboard Layout -->
             <div class="dashboard-layout">
+                <!-- Left Panel -->
                 <div class="left-panel">
                     <section class="tasks-section">
                         <div class="tasks-header">
@@ -146,14 +157,14 @@
                                     <i class="fas fa-sync-alt"></i> Regenerate
                                 </button>
                                 <button class="btn-dashboard-action change-mood" onclick="changeMood()">
-                                    <i class="fas fa-smile"></i> Change Mood
+                                    <i class="fas fa-smile"></i> Change Energy
                                 </button>
                                 {% elif has_mood %}
                                 <button class="btn-dashboard-action generate-plan" onclick="generateFullPlan()">
                                     <i class="fas fa-magic"></i> Generate Plan
                                 </button>
                                 <button class="btn-dashboard-action change-mood" onclick="changeMood()">
-                                    <i class="fas fa-smile"></i> Change Mood
+                                    <i class="fas fa-smile"></i> Change Energy
                                 </button>
                                 {% else %}
                                 <button class="btn-dashboard-action set-mood" onclick="showMoodModal()">
@@ -245,6 +256,8 @@
                         {% endif %}
                     </section>
                 </div>
+
+                <!-- Right Panel -->
                 <div class="right-panel">
                     <div class="quick-access-panel">
                         <div class="panel-header">
@@ -266,7 +279,7 @@
                             </a>
                             <button class="quick-access-btn" onclick="showMoodModal()">
                                 <i class="fas fa-smile"></i>
-                                <span class="btn-label">Set Mood</span>
+                                <span class="btn-label">Set Energy</span>
                             </button>
                             <button class="quick-access-btn" onclick="regeneratePlan()">
                                 <i class="fas fa-sync-alt"></i>
@@ -353,7 +366,7 @@
         <div class="modal-box mood-modal">
             <div class="modal-icon mood-icon">🌤️</div>
             <div class="modal-title">How are you feeling today?</div>
-            <div class="modal-message">Choose your mood and we'll create the perfect plan for you!</div>
+            <div class="modal-message">Choose your energy and we'll create the perfect plan for you!</div>
             <form id="moodForm" onsubmit="submitMood(event)">
                 {% csrf_token %}
                 <div class="mood-options">
@@ -369,7 +382,7 @@
                 </div>
                 <div class="modal-actions" style="margin-top: 1.5rem;">
                     <button type="submit" class="btn btn-primary" id="saveMoodBtn" disabled style="width: 100%;">
-                        <i class="fas fa-check"></i> Save Mood
+                        <i class="fas fa-check"></i> Save Energy
                     </button>
                 </div>
             </form>
@@ -383,7 +396,7 @@
                 <div class="mood-summary">
                     <div class="mood-badge">
                         <span class="mood-emoji" id="confirmMoodEmoji">😊</span>
-                        <span class="mood-label" id="confirmMoodLabel">Happy</span>
+                        <span class="mood-label" id="confirmMoodLabel">Energetic</span>
                     </div>
                     <div class="hours-comparison">
                         <div class="hours-box original">
@@ -399,7 +412,7 @@
                         </div>
                     </div>
                     <div class="mood-message" id="confirmMoodMessage">
-                        You're feeling <strong>Happy</strong>! We recommend increasing your study time.
+                        You're feeling <strong>Energetic</strong>! We recommend increasing your study time.
                     </div>
                 </div>
                 <div class="confirmation-options">
@@ -434,44 +447,77 @@
             </div>
         </div>
     </div>
+
+    <!-- Regenerate Modal -->
     <div class="modal-overlay" id="regenerateModal">
         <div class="modal-box regenerate-modal">
             <div class="modal-icon">🔄</div>
             <div class="modal-title">Regenerate Your Plan</div>
             <div class="modal-message">
-                <p>You already have a plan for today. What would you like to do?</p>
-                <div class="regenerate-stats">
-                    <div class="regenerate-stat">
-                        <span class="stat-number">{{ completed_tasks }}</span>
-                        <span class="stat-label">Tasks Completed</span>
+                <p>Why do you want to regenerate your plan?</p>
+                <div class="regenerate-options-grid">
+                    <div class="regenerate-option" onclick="selectRegenerateReason('mood')">
+                        <div class="option-icon" style="background: linear-gradient(135deg, #FF6584, #FFA94D);">
+                            <i class="fas fa-smile"></i>
+                        </div>
+                        <div class="option-info">
+                            <span class="option-title">Change Energy</span>
+                            <span class="option-desc">Adjust energy and mood</span>
+                        </div>
+                        <div class="option-check"></div>
                     </div>
-                    <div class="regenerate-stat">
-                        <span class="stat-number">{{ today_remaining|default:"0" }}</span>
-                        <span class="stat-label">Tasks Remaining</span>
+                    <div class="regenerate-option" onclick="selectRegenerateReason('priority')">
+                        <div class="option-icon" style="background: linear-gradient(135deg, #6C63FF, #8B83FF);">
+                            <i class="fas fa-flag"></i>
+                        </div>
+                        <div class="option-info">
+                            <span class="option-title">Change Priority</span>
+                            <span class="option-desc">Focus on specific topics</span>
+                        </div>
+                        <div class="option-check"></div>
                     </div>
-                    <div class="regenerate-stat">
-                        <span class="stat-number">{{ study_hours|default:"0" }}</span>
-                        <span class="stat-label">Total Hours</span>
+                    <div class="regenerate-option" onclick="selectRegenerateReason('time')">
+                        <div class="option-icon" style="background: linear-gradient(135deg, #4CAF50, #66BB6A);">
+                            <i class="fas fa-clock"></i>
+                        </div>
+                        <div class="option-info">
+                            <span class="option-title">Time Constraint</span>
+                            <span class="option-desc">Adjust study hours</span>
+                        </div>
+                        <div class="option-check"></div>
+                    </div>
+                    <div class="regenerate-option" onclick="selectRegenerateReason('backlog')">
+                        <div class="option-icon" style="background: linear-gradient(135deg, #FFA94D, #FFC107);">
+                            <i class="fas fa-list"></i>
+                        </div>
+                        <div class="option-info">
+                            <span class="option-title">Clear Backlog</span>
+                            <span class="option-desc">Prioritize backlog items</span>
+                        </div>
+                        <div class="option-check"></div>
                     </div>
                 </div>
-                <div class="regenerate-info">
-                    <i class="fas fa-info-circle"></i>
-                    <span>Your completed tasks will be preserved. Only remaining tasks will be regenerated.</span>
+                <div id="reasonInputContainer" style="display: none;">
+                    <label for="customReason">
+                        <i class="fas fa-pen"></i> Describe your reason:
+                    </label>
+                    <textarea id="customReason" rows="2"
+                        placeholder="e.g., I want to focus more on Physics today because I have a test tomorrow..."
+                        oninput="updateCustomReason()"></textarea>
                 </div>
             </div>
             <div class="modal-actions regenerate-actions">
-                <button class="btn btn-secondary" onclick="closeRegenerateModal()">Cancel</button>
-                <button class="btn btn-primary" onclick="regenerateWithSameMood()">
-                    <i class="fas fa-sync-alt"></i> Use Same Mood
+                <button class="btn btn-secondary" onclick="closeRegenerateModal()">
+                    <i class="fas fa-times"></i> Cancel
                 </button>
-                <button class="btn btn-primary" onclick="regenerateWithNewMood()"
-                    style="background: linear-gradient(135deg, #6C63FF, #FF6584);">
-                    <i class="fas fa-smile"></i> Change Mood & Regenerate
+                <button class="btn btn-primary" id="confirmRegenerateBtn" onclick="confirmRegenerate()" disabled>
+                    <i class="fas fa-sync-alt"></i> Regenerate Plan
                 </button>
             </div>
         </div>
     </div>
 
+    <!-- Logout Modal -->
     <div class="modal-overlay" id="logoutModal">
         <div class="modal-box">
             <div class="modal-icon"></div>
@@ -485,6 +531,7 @@
         </div>
     </div>
 
+    <!-- Loader Overlay -->
     <div id="loaderOverlay">
         <div
             style="background: var(--dark-card); padding: 2rem 3rem; border-radius: 18px; text-align: center; border: 1px solid var(--border-soft); box-shadow: 0 20px 60px rgba(0,0,0,0.6);">
@@ -500,6 +547,7 @@
             </div>
         </div>
     </div>
+
     <div id="toastContainer"></div>
     <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
 
@@ -529,6 +577,7 @@
         document.getElementById('logoutModal').addEventListener('click', function (e) {
             if (e.target === this) closeLogoutModal();
         });
+
         function closeCelebrationModal() {
             document.getElementById('celebrationModal').style.display = 'none';
             const container = document.getElementById('confettiContainer');
@@ -562,6 +611,7 @@
         document.getElementById('celebrationModal').addEventListener('click', function (e) {
             if (e.target === this) closeCelebrationModal();
         });
+
         function showToast(message, type = 'info') {
             const container = document.getElementById('toastContainer');
             const toast = document.createElement('div');
@@ -597,6 +647,7 @@
                 setTimeout(() => toast.remove(), 300);
             }, 3000);
         }
+
         let loaderInterval = null;
 
         function showLoader() {
@@ -638,6 +689,7 @@
                 }
             }, 500);
         }
+
         let selectedMoodData = {
             mood: null,
             baseHours: null,
@@ -767,7 +819,7 @@
                         showToast('❌ ' + data.message, 'error');
                         btn.innerHTML = originalText;
                         btn.disabled = false;
-                        throw new Error('Mood save failed');
+                        throw new Error('Save failed');
                     }
                 })
                 .then(response => response.json())
@@ -795,13 +847,14 @@
                 .catch(error => {
                     console.error('Error:', error);
                     hideLoader();
-                    if (error.message !== 'Mood save failed') {
+                    if (error.message !== 'Save failed') {
                         showToast('❌ Something went wrong.', 'error');
                         btn.innerHTML = originalText;
                         btn.disabled = false;
                     }
                 });
         }
+
         function showMoodConfirmation() {
             const data = selectedMoodData;
 
@@ -909,7 +962,7 @@
                         showToast('❌ ' + data.message, 'error');
                         btn.innerHTML = originalText;
                         btn.disabled = false;
-                        throw new Error('Mood save failed');
+                        throw new Error('Save failed');
                     }
                 })
                 .then(response => response.json())
@@ -931,13 +984,14 @@
                 .catch(error => {
                     console.error('Error:', error);
                     hideLoader();
-                    if (error.message !== 'Mood save failed') {
+                    if (error.message !== 'Save failed') {
                         showToast('❌ Something went wrong.', 'error');
                         btn.innerHTML = originalText;
                         btn.disabled = false;
                     }
                 });
         }
+
         function generateFullPlan() {
             const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
             showLoader();
@@ -976,52 +1030,113 @@
                     showToast('❌ Something went wrong.', 'error');
                 });
         }
+        let selectedRegenerateReason = null;
+        let selectedRegenerateReasonType = null;
 
         function regeneratePlan() {
-            document.getElementById('regenerateModal').style.display = 'flex';
+            const modal = document.getElementById('regenerateModal');
+            if (modal) {
+                modal.style.display = 'flex';
+                selectedRegenerateReason = null;
+                selectedRegenerateReasonType = null;
+                document.querySelectorAll('.regenerate-option').forEach(el => {
+                    el.classList.remove('selected');
+                });
+                document.getElementById('reasonInputContainer').style.display = 'none';
+                document.getElementById('customReason').value = '';
+                document.getElementById('confirmRegenerateBtn').disabled = true;
+            }
         }
 
         function closeRegenerateModal() {
             document.getElementById('regenerateModal').style.display = 'none';
         }
 
-        function regenerateWithSameMood() {
-            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+        function selectRegenerateReason(type) {
+            document.querySelectorAll('.regenerate-option').forEach(el => {
+                el.classList.remove('selected');
+            });
+            const clickedOption = document.querySelector(`.regenerate-option[onclick*="${type}"]`);
+            if (clickedOption) {
+                clickedOption.classList.add('selected');
+            }
+            
+            selectedRegenerateReasonType = type;
+            const reasonInputContainer = document.getElementById('reasonInputContainer');
+            const confirmBtn = document.getElementById('confirmRegenerateBtn');
+            
+            if (type === 'general') {
+                reasonInputContainer.style.display = 'block';
+                confirmBtn.disabled = true;
+                selectedRegenerateReason = null;
+            } else {
+                reasonInputContainer.style.display = 'none';
+                selectedRegenerateReason = getReasonForType(type);
+                confirmBtn.disabled = false;
+            }
+        }
+
+        function getReasonForType(type) {
+            const reasons = {
+                'mood': 'User wants to change mood and regenerate tasks. Please adjust difficulty and duration based on the new mood and energy level.',
+                'priority': 'User wants to change task priorities. Please prioritize high-importance topics and chapters.',
+                'time': 'User has different time availability. Please adjust total hours and task distribution accordingly.',
+                'backlog': 'User wants to focus on backlog clearance. Prioritize tasks related to pending backlog items.',
+            };
+            return reasons[type] || 'User requested plan regeneration.';
+        }
+
+        function updateCustomReason() {
+            const customReason = document.getElementById('customReason').value.trim();
+            const confirmBtn = document.getElementById('confirmRegenerateBtn');
+            
+            if (customReason) {
+                selectedRegenerateReason = customReason;
+                confirmBtn.disabled = false;
+            } else {
+                selectedRegenerateReason = null;
+                confirmBtn.disabled = true;
+            }
+        }
+
+        function confirmRegenerate() {
+            if (!selectedRegenerateReason) {
+                showToast('Please select a reason or describe your need.', 'warning');
+                return;
+            }
+
+            // Show loader
             showLoader();
 
+            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+            
             fetch('/plans/regenerate/', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'X-CSRFToken': csrfToken
                 },
-                body: JSON.stringify({ use_saved_mood: true })
-            })
-                .then(response => response.json())
-                .then(data => {
-                    updateLoaderProgress(80);
-                    if (data.status === 'success') {
-                        updateLoaderProgress(100);
-                        setTimeout(() => {
-                            hideLoader();
-                            window.location.reload();
-                        }, 800);
-                    } else {
-                        hideLoader();
-                        showToast('❌ ' + data.message, 'error');
-                    }
+                body: JSON.stringify({
+                    reason: selectedRegenerateReason,
+                    reason_type: selectedRegenerateReasonType || 'USER_REQUEST'
                 })
-                .catch(error => {
-                    console.error('Error:', error);
-                    hideLoader();
-                    showToast('❌ Something went wrong.', 'error');
-                });
-            closeRegenerateModal();
-        }
-
-        function regenerateWithNewMood() {
-            closeRegenerateModal();
-            showMoodModal();
+            })
+            .then(response => response.json())
+            .then(data => {
+                hideLoader();
+                if (data.status === 'success') {
+                    showToast('✅ Plan regenerated successfully!', 'success');
+                    closeRegenerateModal();
+                    setTimeout(() => window.location.reload(), 800);
+                } else {
+                    showToast('❌ ' + data.message, 'error');
+                }
+            })
+            .catch(error => {
+                hideLoader();
+                console.error('Error:', error);
+                showToast('❌ Something went wrong. Please try again.', 'error');
+            });
         }
 
         function changeMood() {

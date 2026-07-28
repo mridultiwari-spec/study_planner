@@ -9,7 +9,7 @@ function closeLogoutModal() {
 function confirmLogout() {
   const csrfToken = document.querySelector(
     'input[name="csrfmiddlewaretoken"]',
-  )?.value;
+  ) ?.value;
   const form = document.createElement("form");
   form.method = "POST";
   form.action = "/logout/";

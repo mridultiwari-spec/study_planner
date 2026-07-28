@@ -32,6 +32,10 @@
                     <i class="fas fa-calendar-check"></i>
                     <span>Plans</span>
                 </a>
+                <a href="{% url 'users:stats' %}" class="nav-item">
+                    <i class="fas fa-chart-pie"></i>
+                    <span>Stats</span>
+                </a>
             </nav>
             <div class="sidebar-footer">
                 <a href="{% url 'users:profile' %}" class="nav-item">
@@ -435,7 +439,7 @@
                 <div class="mood-summary">
                     <div class="mood-badge">
                         <span class="mood-emoji" id="confirmMoodEmoji">😊</span>
-                        <span class="mood-label" id="confirmMoodLabel">Happy</span>
+                        <span class="mood-label" id="confirmMoodLabel">Energetic</span>
                     </div>
                     <div class="hours-comparison">
                         <div class="hours-box original">
@@ -451,7 +455,7 @@
                         </div>
                     </div>
                     <div class="mood-message" id="confirmMoodMessage">
-                        You're feeling <strong>Happy</strong>! We recommend increasing your study time.
+                        You're feeling <strong>Energetic</strong>! We recommend increasing your study time.
                     </div>
                 </div>
                 <div class="confirmation-options">

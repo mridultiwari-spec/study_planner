@@ -23,4 +23,6 @@ urlpatterns = [
     path('plans/generate/', views.generate_plan_api, name='generate_plan'),
     path('plans/regenerate/', views.regenerate_plan_api, name='regenerate_plan'),
     path('plans/toggle-task/', views.toggle_task_api, name='toggle_task'),
+    path('plans/date-history/', views.get_date_history_api, name='get_date_history'),
+    path('stats/', views.stats_view, name='stats'),
 ]
