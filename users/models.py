@@ -1170,3 +1170,134 @@ class Backlog(models.Model):
         if actual_hours:
             self.actual_hours = actual_hours
         self.save()
+
+class WeeklyLeaderboardCache(models.Model):
+    """
+    Cached weekly leaderboard data for performance.
+    Updated daily via cron job or task completion.
+    """
+    user = models.OneToOneField(
+        UserProfile,
+        on_delete=models.CASCADE,
+        related_name='weekly_leaderboard',
+        verbose_name=_('User')
+    )
+    
+    week_start = models.DateField(
+        help_text="Start of the week (Sunday)"
+    )
+    week_end = models.DateField(
+        help_text="End of the week (Saturday)"
+    )
+    
+    # Metrics
+    avg_completion = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=0,
+        help_text="Average daily completion percentage"
+    )
+    weekly_streak = models.IntegerField(
+        default=0,
+        help_text="Consecutive days studied this week"
+    )
+    total_tasks = models.IntegerField(
+        default=0,
+        help_text="Total tasks completed this week"
+    )
+    total_hours = models.DecimalField(
+        max_digits=5,
+        decimal_places=1,
+        default=0,
+        help_text="Total hours studied this week"
+    )
+    consistency = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=0,
+        help_text="Days studied / Days active this week"
+    )
+    perfect_days = models.IntegerField(
+        default=0,
+        help_text="Days with 100% completion"
+    )
+    
+    # Scores
+    raw_score = models.DecimalField(
+        max_digits=10,
+        decimal_places=4,
+        default=0,
+        help_text="Raw weighted score"
+    )
+    normalized_score = models.DecimalField(
+        max_digits=10,
+        decimal_places=4,
+        default=0,
+        help_text="Score normalized to 0-100"
+    )
+    final_score = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=0,
+        help_text="Final performance score"
+    )
+    rank = models.IntegerField(
+        default=0,
+        help_text="Current rank position"
+    )
+    
+    # Metadata
+    calculated_at = models.DateTimeField(
+        auto_now_add=True,
+        help_text="When this entry was calculated"
+    )
+    is_active = models.BooleanField(
+        default=True,
+        help_text="Whether this entry is current"
+    )
+    last_updated = models.DateTimeField(
+        auto_now=True,
+        help_text="Last time this entry was updated"
+    )
+    
+    class Meta:
+        db_table = 'users_weekly_leaderboard_cache'
+        verbose_name = _('Weekly Leaderboard Cache')
+        verbose_name_plural = _('Weekly Leaderboard Caches')
+        ordering = ['rank']
+        indexes = [
+            models.Index(fields=['week_start', 'rank']),
+            models.Index(fields=['week_start', 'final_score']),
+            models.Index(fields=['user', 'week_start']),
+            models.Index(fields=['is_active']),
+        ]
+        unique_together = ['user', 'week_start']
+    
+    def __str__(self):
+        return f"{self.user.full_name} - Week {self.week_start} - Rank #{self.rank}"
+
+from django.db.models.signals import post_save
+from django.dispatch import receiver
+
+@receiver(post_save, sender=Task)
+def update_leaderboard_on_task_completion(sender, instance, created, **kwargs):
+    """
+    Update leaderboard when a task is marked as completed.
+    """
+    if instance.is_completed:
+        try:
+            from django.db import transaction
+            # Import functions here to avoid circular imports
+            from users.views import (
+                get_effective_today,
+                get_week_start_for_leaderboard,
+                update_leaderboard_for_user
+            )
+            
+            effective_today = get_effective_today()
+            week_start = get_week_start_for_leaderboard(effective_today)
+            
+            with transaction.atomic():
+                update_leaderboard_for_user(instance.user, week_start)
+        except Exception as e:
+            print(f"Leaderboard signal error: {e}")

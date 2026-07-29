@@ -892,13 +892,14 @@ html, body {
     transform: none;
 }
 
-.modal-actions .btn-danger {
-    background: var(--error);
-    color: white;
+.modal-actions .btn-danger{
+    background: rgba(255, 107, 107, 0.2);
+    color: var(--error);
+    border: 1px solid rgba(255, 107, 107, 0.2);
 }
 
 .modal-actions .btn-danger:hover {
-    background: #e55a5a;
+    background: rgba(255, 107, 107, 0.3);
     transform: translateY(-2px);
 }
 

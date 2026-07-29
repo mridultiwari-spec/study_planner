@@ -1,0 +1,169 @@
+.leaderboard-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1.5rem;
+    padding: 1rem 1.5rem;
+    background: var(--dark-card);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius);
+}
+
+.week-info {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.week-label {
+    font-weight: 600;
+    color: var(--white);
+}
+
+.total-users {
+    font-size: 0.8rem;
+    color: var(--gray);
+    background: rgba(255,255,255,0.05);
+    padding: 0.2rem 0.8rem;
+    border-radius: 50px;
+}
+
+.leaderboard-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.leaderboard-item {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.8rem 1.2rem;
+    background: var(--dark-card);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-sm);
+    transition: var(--transition);
+}
+
+.leaderboard-item:hover {
+    border-color: var(--border-medium);
+    transform: translateX(4px);
+}
+
+.leaderboard-item.rank-1 {
+    border-left: 3px solid #FFD700;
+    background: rgba(255, 215, 0, 0.03);
+}
+
+.leaderboard-item.rank-2 {
+    border-left: 3px solid #C0C0C0;
+    background: rgba(192, 192, 192, 0.03);
+}
+
+.leaderboard-item.rank-3 {
+    border-left: 3px solid #CD7F32;
+    background: rgba(205, 127, 50, 0.03);
+}
+
+.rank-badge {
+    font-size: 1.2rem;
+    min-width: 40px;
+    font-weight: 700;
+    color: var(--gray-light);
+}
+
+.user-info {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex: 1;
+}
+
+.user-avatar-small {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--gradient);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 0.8rem;
+    color: var(--white);
+}
+
+.user-name {
+    font-weight: 500;
+    color: var(--white);
+}
+
+.user-metrics {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+}
+
+.metric {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.75rem;
+    color: var(--gray);
+}
+
+.metric i {
+    font-size: 0.7rem;
+}
+
+.user-score {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 700;
+    font-size: 0.9rem;
+    color: var(--primary-light);
+    min-width: 70px;
+    text-align: right;
+}
+
+.current-user-card {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.8rem 1.2rem;
+    margin-top: 1rem;
+    background: rgba(108, 99, 255, 0.08);
+    border: 1px solid rgba(108, 99, 255, 0.15);
+    border-radius: var(--radius-sm);
+}
+
+.current-user-card .rank-badge {
+    font-size: 1.2rem;
+    min-width: 40px;
+}
+
+.current-user-card .user-name {
+    font-weight: 700;
+    flex: 1;
+}
+
+.current-user-card .user-score {
+    color: var(--white);
+}
+
+@media (max-width: 768px) {
+    .leaderboard-item {
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+    
+    .user-metrics {
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin-left: 48px;
+    }
+    
+    .leaderboard-header {
+        flex-direction: column;
+        gap: 0.5rem;
+        align-items: flex-start;
+    }
+}

@@ -15,7 +15,7 @@
     --radius: 20px;
     --radius-sm: 12px;
     --shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
-    --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    --transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 * {

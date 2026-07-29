@@ -186,11 +186,23 @@
             </div>
         </main>
     </div>
-    <div class="modal-overlay" id="logoutModal">
+    <!-- <div class="modal-overlay" id="logoutModal">
         <div class="modal-box">
             <div class="modal-icon"></div>
             <div class="modal-title">Logout Confirmation</div>
             <div class="modal-message">Are you sure you want to logout?</div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" onclick="closeLogoutModal()">Cancel</button>
+                <button class="btn btn-danger" onclick="confirmLogout()">Logout</button>
+            </div>
+        </div>
+    </div> -->
+    <div class="modal-overlay" id="logoutModal">
+        <div class="modal-box">
+            <div class="modal-icon"></div>
+            <div class="modal-title">Logout Confirmation</div>
+            <div class="modal-message">Are you sure you want to logout? You'll need to login again to access your
+                dashboard.</div>
             <div class="modal-actions">
                 <button class="btn btn-secondary" onclick="closeLogoutModal()">Cancel</button>
                 <button class="btn btn-danger" onclick="confirmLogout()">Logout</button>

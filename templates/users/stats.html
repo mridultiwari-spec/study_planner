@@ -1,16 +1,20 @@
 {% load static %}
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Stats - MyApp</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap"
+        rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
     <link rel="stylesheet" href="{% static 'css/stats.css' %}">
 </head>
+
 <body>
     <div class="dashboard-container">
         <aside class="sidebar">
@@ -64,33 +68,30 @@
                     <span class="date">{{ today|date:"l, F j, Y" }}</span>
                 </div>
             </header>
+
             <div class="chip-strip">
                 <div class="chip">
-                    <div class="chip-icon" style="background: rgba(108,99,255,0.15); color:#6C63FF;"><i class="fas fa-graduation-cap"></i></div>
+                    <div class="chip-icon" style="background: rgba(108,99,255,0.15); color:#6C63FF;"><i
+                            class="fas fa-graduation-cap"></i></div>
                     <div>
                         <div class="chip-value">{{ overall_progress }}%</div>
                         <div class="chip-label">Syllabus Done</div>
                     </div>
                 </div>
                 <div class="chip">
-                    <div class="chip-icon" style="background: rgba(255,101,132,0.15); color:#FF6584;"><i class="fas fa-fire"></i></div>
+                    <div class="chip-icon" style="background: rgba(255,101,132,0.15); color:#FF6584;"><i
+                            class="fas fa-fire"></i></div>
                     <div>
                         <div class="chip-value">{{ streak }}</div>
                         <div class="chip-label">Day Streak</div>
                     </div>
                 </div>
                 <div class="chip">
-                    <div class="chip-icon" style="background: rgba(45,212,191,0.15); color:#2DD4BF;"><i class="fas fa-clock"></i></div>
+                    <div class="chip-icon" style="background: rgba(45,212,191,0.15); color:#2DD4BF;"><i
+                            class="fas fa-clock"></i></div>
                     <div>
                         <div class="chip-value">{{ all_time.total_hours_studied }}h</div>
                         <div class="chip-label">Total Studied</div>
-                    </div>
-                </div>
-                <div class="chip">
-                    <div class="chip-icon" style="background: rgba(255,180,84,0.15); color:#FFB454;"><i class="fas fa-list-check"></i></div>
-                    <div>
-                        <div class="chip-value">{{ backlog_pending_count }}</div>
-                        <div class="chip-label">Backlog Open</div>
                     </div>
                 </div>
             </div>
@@ -98,14 +99,15 @@
                 <div class="panel span-12">
                     <div class="panel-label">
                         <h2><i class="fas fa-gauge-high"></i> Syllabus Completion Forecast</h2>
-                        <span class="panel-meta">Based on last {{ forecast.daily_pace|default:"0" }} topics/day pace</span>
+                        <span class="panel-meta">{{ forecast.daily_pace|default:"0" }} topics/day</span>
                     </div>
                     <div class="gauge-panel">
                         <div class="gauge-wrap">
                             <canvas id="paceGauge"></canvas>
                             <div class="gauge-readout">
                                 {% if forecast.completion_chance_percent is not None %}
-                                <div class="gauge-pct">{{ forecast.completion_chance_percent }}<span class="gauge-pct-sign">%</span></div>
+                                <div class="gauge-pct">{{ forecast.completion_chance_percent }}<span
+                                        class="gauge-pct-sign">%</span></div>
                                 {% else %}
                                 <div class="gauge-pct">--</div>
                                 {% endif %}
@@ -114,108 +116,187 @@
                         </div>
                         <div>
                             <p class="forecast-status">{{ forecast.status_label }}</p>
+
+                            
                             <div class="forecast-facts">
+                                
                                 <div class="forecast-fact">
                                     <div class="fact-num">{{ forecast.completed_subtopics }}/{{ forecast.total_subtopics }}</div>
                                     <div class="fact-label">Sub-topics done</div>
+                                    <div class="fact-progress">
+                                        <div class="fact-progress-bar"
+                                            style="width: {% widthratio forecast.completed_subtopics forecast.total_subtopics 100 %}%;">
+                                        </div>
+                                    </div>
                                 </div>
+
+                                
                                 <div class="forecast-fact">
-                                    <div class="fact-num">{{ forecast.daily_pace }}</div>
-                                    <div class="fact-label">Topics / day</div>
+                                    <div class="fact-header">
+                                        <div class="fact-num">{{ forecast.daily_pace }}</div>
+                                        {% if forecast.total_active_days %}
+                                        <span class="badge-card">
+                                            <i class="fas fa-calendar-day"></i> {{ forecast.total_active_days }} days
+                                        </span>
+                                        {% endif %}
+                                    </div>
+                                    <div class="fact-label">Your pace <span
+                                            style="color: var(--gray); font-weight: 400;">(topics/day)</span></div>
                                 </div>
-                                {% if forecast.has_exam_date and forecast.days_until_exam is not None %}
-                                <div class="forecast-fact">
-                                    <div class="fact-num">{{ forecast.days_until_exam }}d</div>
-                                    <div class="fact-label">Until exam</div>
+
+                                <div
+                                    class="forecast-fact {% if forecast.required_pace and forecast.required_pace > forecast.daily_pace %}warning{% endif %}">
+                                    <div class="fact-header">
+                                        <div
+                                            class="fact-num {% if forecast.required_pace and forecast.required_pace > forecast.daily_pace %}warning-text{% endif %}">
+                                            {% if forecast.required_pace %}
+                                            {{ forecast.required_pace }}
+                                            {% elif forecast.has_exam_date and forecast.days_until_exam is not None %}
+                                            {{ forecast.days_until_exam }}d
+                                            {% else %}
+                                            {{ forecast.projected_days_needed|default:"--" }}
+                                            {% endif %}
+                                        </div>
+                                        {% if forecast.required_pace %}
+                                        {% if forecast.required_pace <= forecast.daily_pace %} <span
+                                            class="badge-card success">
+                                            <i class="fas fa-check-circle"></i> Ahead
+                                            </span>
+                                            {% else %}
+                                            <span class="badge-card warning">
+                                                <i class="fas fa-exclamation-triangle"></i> Behind
+                                            </span>
+                                            {% endif %}
+                                            {% endif %}
+                                    </div>
+                                    <div class="fact-label">
+                                        {% if forecast.required_pace %}
+                                        Required pace <span
+                                            style="color: var(--gray); font-weight: 400;">(topics/day)</span>
+                                        {% elif forecast.has_exam_date and forecast.days_until_exam is not None %}
+                                        Days until exam
+                                        {% else %}
+                                        Days needed
+                                        {% endif %}
+                                    </div>
                                 </div>
-                                {% else %}
-                                <div class="forecast-fact">
-                                    <div class="fact-num">{{ forecast.projected_days_needed|default:"--" }}</div>
-                                    <div class="fact-label">Days needed</div>
+                            </div>
+
+                            <div class="forecast-actions">
+                                {% if forecast.recommendation %}
+                                <div class="action-item">
+                                    <span class="action-icon">💡</span>
+                                    <span class="action-text">{{ forecast.recommendation }}</span>
                                 </div>
                                 {% endif %}
+
+                                {% if forecast.projected_completion_date %}
+                                <div class="action-item">
+                                    <span class="action-icon">📅</span>
+                                    <span class="action-text">Projected finish: <strong>{{ forecast.projected_completion_date|date:"M j, Y" }}</strong></span>
+                                </div>
+                                {% endif %}
+
+                                {% if not forecast.has_exam_date %}
+                                <div class="action-item">
+                                    <span class="action-icon">ℹ️</span>
+                                    <span class="action-text">Add your expected exam date in your profile for a full
+                                        countdown.</span>
+                                </div>
+                                {% endif %}
+
+                                {% if forecast.total_active_days and forecast.total_active_days < 7 %} <div
+                                    class="action-item">
+                                    <span class="action-icon">📊</span>
+                                    <span class="action-text">Based on limited data ({{ forecast.total_active_days }}
+                                        active days). Your forecast will become more accurate as you study more.</span>
                             </div>
-                            {% if not forecast.has_exam_date %}
-                            <div class="forecast-note"><i class="fas fa-circle-info"></i> Add your expected exam date in your profile for a full countdown.</div>
-                            {% elif forecast.projected_completion_date %}
-                            <div class="forecast-note"><i class="fas fa-calendar-check"></i> Projected finish: {{ forecast.projected_completion_date|date:"M j, Y" }}</div>
                             {% endif %}
                         </div>
                     </div>
                 </div>
             </div>
-            <div class="bento">
-                <div class="panel span-8">
-                    <div class="panel-label">
-                        <h2><i class="fas fa-chart-column"></i> Weekly Study Hours</h2>
-                        <span class="panel-meta">Last 8 weeks</span>
-                    </div>
-                    <div class="chart-wrap tall"><canvas id="weeklyHoursChart"></canvas></div>
-                </div>
-                <div class="panel span-4">
-                    <div class="panel-label">
-                        <h2><i class="fas fa-layer-group"></i> At a Glance</h2>
-                    </div>
-                    <div class="rail-stat">
-                        <span class="rail-stat-label"><i class="fas fa-calendar-day"></i> Active days</span>
-                        <span class="rail-stat-value">{{ all_time.total_active_days }}</span>
-                    </div>
-                    <div class="rail-stat">
-                        <span class="rail-stat-label"><i class="fas fa-check-double"></i> Tasks completed</span>
-                        <span class="rail-stat-value">{{ all_time.total_tasks_completed }}</span>
-                    </div>
-                    <div class="rail-stat">
-                        <span class="rail-stat-label"><i class="fas fa-hourglass-half"></i> Avg hrs / active day</span>
-                        <span class="rail-stat-value">{{ all_time.avg_hours_per_day }}h</span>
-                    </div>
-                    <div class="rail-stat">
-                        <span class="rail-stat-label"><i class="fas fa-book-bookmark"></i> Chapters completed</span>
-                        <span class="rail-stat-value">{{ completed_chapters }}/{{ total_chapters }}</span>
-                    </div>
-                </div>
+    </div>
+
+    <div class="bento">
+        <div class="panel span-8">
+            <div class="panel-label">
+                <h2><i class="fas fa-chart-column"></i> Weekly Study Hours</h2>
+                <span class="panel-meta">Last 8 weeks</span>
             </div>
-            <div class="bento">
-                <div class="panel span-12">
-                    <div class="panel-label">
-                        <h2><i class="fas fa-chart-line"></i> Daily Completion Rate</h2>
-                        <span class="panel-meta">Last 30 days</span>
-                    </div>
-                    <div class="chart-wrap"><canvas id="dailyCompletionChart"></canvas></div>
-                </div>
+            <div class="chart-wrap tall"><canvas id="weeklyHoursChart"></canvas></div>
+        </div>
+        <div class="panel span-4">
+            <div class="panel-label">
+                <h2><i class="fas fa-layer-group"></i> At a Glance</h2>
             </div>
-            <div class="flex-row">
-                <div class="panel flex-basis-wide">
-                    <div class="panel-label">
-                        <h2><i class="fas fa-book-open"></i> Subject-wise Completion</h2>
-                    </div>
-                    {% if subject_stats_json == '[]' %}
-                    <div class="empty-note"><i class="fas fa-book"></i>No subject data yet — start completing tasks to see this fill in.</div>
-                    {% else %}
-                    <div class="chart-wrap short"><canvas id="subjectChart"></canvas></div>
-                    {% endif %}
-                </div>
-                <div class="panel flex-basis-equal">
-                    <div class="panel-label">
-                        <h2><i class="fas fa-face-smile"></i> Energy status</h2>
-                    </div>
-                    {% if mood_distribution_json == '[]' %}
-                    <div class="empty-note"><i class="fas fa-face-meh"></i>No mood data yet.</div>
-                    {% else %}
-                    <div class="chart-wrap short"><canvas id="moodChart"></canvas></div>
-                    {% endif %}
-                </div>
-                <div class="panel flex-basis-equal">
-                    <div class="panel-label">
-                        <h2><i class="fas fa-triangle-exclamation"></i> Backlog</h2>
-                    </div>
-                    {% if backlog_breakdown_json == '[]' %}
-                    <div class="empty-note"><i class="fas fa-thumbs-up"></i>No backlog — you're caught up!</div>
-                    {% else %}
-                    <div class="chart-wrap short"><canvas id="backlogChart"></canvas></div>
-                    {% endif %}
-                </div>
+            <div class="rail-stat">
+                <span class="rail-stat-label"><i class="fas fa-calendar-day"></i> Active days</span>
+                <span class="rail-stat-value">{{ all_time.total_active_days }}</span>
             </div>
-        </main>
+            <div class="rail-stat">
+                <span class="rail-stat-label"><i class="fas fa-check-double"></i> Tasks completed</span>
+                <span class="rail-stat-value">{{ all_time.total_tasks_completed }}</span>
+            </div>
+            <div class="rail-stat">
+                <span class="rail-stat-label"><i class="fas fa-hourglass-half"></i> Avg hrs / active day</span>
+                <span class="rail-stat-value">{{ all_time.avg_hours_per_day }}h</span>
+            </div>
+            <div class="rail-stat">
+                <span class="rail-stat-label"><i class="fas fa-book-bookmark"></i> Topics Studied</span>
+                <span class="rail-stat-value">{{ completed_chapters }}/{{ total_chapters }}</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="bento">
+        <div class="panel span-12">
+            <div class="panel-label">
+                <h2><i class="fas fa-chart-line"></i> Daily Completion Rate</h2>
+                <span class="panel-meta">Last 30 days</span>
+            </div>
+            <div class="chart-wrap"><canvas id="dailyCompletionChart"></canvas></div>
+        </div>
+    </div>
+
+    <div class="flex-row">
+        <div class="panel flex-basis-wide">
+            <div class="panel-label">
+                <h2><i class="fas fa-book-open"></i> Subject-wise Completion</h2>
+            </div>
+            {% if subject_stats_json == '[]' %}
+            <div class="empty-note"><i class="fas fa-book"></i>No subject data yet — start completing tasks to see this
+                fill in.</div>
+            {% else %}
+            <div class="chart-wrap short"><canvas id="subjectChart"></canvas></div>
+            {% endif %}
+        </div>
+        <div class="panel flex-basis-equal">
+            <div class="panel-label">
+                <h2><i class="fas fa-face-smile"></i> Energy status</h2>
+            </div>
+            {% if mood_distribution_json == '[]' %}
+            <div class="empty-note"><i class="fas fa-face-meh"></i>No mood data yet.</div>
+            {% else %}
+            <div class="chart-wrap short"><canvas id="moodChart"></canvas></div>
+            {% endif %}
+        </div>
+    </div>
+    </main>
+    </div>
+
+    
+    <div class="modal-overlay" id="logoutModal">
+        <div class="modal-box">
+            <div class="modal-icon">🚪</div>
+            <div class="modal-title">Logout Confirmation</div>
+            <div class="modal-message">Are you sure you want to logout? You'll need to login again to access your
+                dashboard.</div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" onclick="closeLogoutModal()">Cancel</button>
+                <button class="btn btn-danger" onclick="confirmLogout()">Logout</button>
+            </div>
+        </div>
     </div>
 
     <script>
@@ -393,6 +474,32 @@
                 }
             });
         }
+
+        function closeLogoutModal() {
+            document.getElementById('logoutModal').style.display = 'none';
+        }
+
+        function confirmLogout() {
+            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '/logout/';
+            const csrfInput = document.createElement('input');
+            csrfInput.type = 'hidden';
+            csrfInput.name = 'csrfmiddlewaretoken';
+            csrfInput.value = csrfToken;
+            form.appendChild(csrfInput);
+            document.body.appendChild(form);
+            form.submit();
+        }
+
+        document.getElementById('logoutModal').addEventListener('click', function(e) {
+            if (e.target === this) closeLogoutModal();
+        });
+
+        console.log('%c📊 MyApp - Stats', 'font-size: 20px; font-weight: bold; color: #6C63FF;');
+        console.log('%cTrack your study journey!', 'font-size: 14px; color: #6B6B8A;');
     </script>
 </body>
+
 </html>

@@ -37,6 +37,10 @@
                     <i class="fas fa-chart-pie"></i>
                     <span>Stats</span>
                 </a>
+                <a href="{% url 'users:leaderboard' %}" class="nav-item">
+                    <i class="fas fa-trophy"></i>
+                    <span>Leaderboard</span>
+                </a>
             </nav>
 
             <div class="sidebar-footer">
@@ -66,10 +70,7 @@
                     <span class="date">{{ now|date:"l, F j, Y" }}</span>
                 </div>
             </header>
-
-            <!-- Stats Grid - 3 Cards -->
             <section class="stats-grid" style="grid-template-columns: repeat(3, 1fr);">
-                <!-- Card 1: Study Streak -->
                 <div class="stat-card">
                     <div class="stat-icon"
                         style="background: linear-gradient(135deg, rgba(255, 101, 132, 0.2), rgba(255, 101, 132, 0.05)); color: #FF6584;">
@@ -84,8 +85,6 @@
                         <span>🔥 {{ streak|default:"0" }} days</span>
                     </div>
                 </div>
-
-                <!-- Card 2: Energy Level -->
                 <div class="stat-card">
                     <div class="stat-icon"
                         style="background: linear-gradient(135deg, rgba(76, 175, 80, 0.2), rgba(76, 175, 80, 0.05)); color: #4CAF50;">
@@ -94,9 +93,9 @@
                     <div class="stat-info">
                         <span class="stat-number" style="font-size: 1.5rem; font-weight: 800; color: var(--white);">
                             {% if has_mood %}
-                                {{ mood_emoji|default:"😊" }} {{ mood_display|default:"Not Set" }}
+                            {{ mood_emoji|default:"😊" }} {{ mood_display|default:"Not Set" }}
                             {% else %}
-                                Not Set
+                            Not Set
                             {% endif %}
                         </span>
                         <span class="stat-label" style="font-size: 0.7rem; color: var(--gray);">Energy Level</span>
@@ -105,15 +104,13 @@
                         <i class="fas fa-bolt"></i>
                         <span>
                             {% if has_mood %}
-                                {{ energy_level|default:"3" }}/5
+                            {{ energy_level|default:"3" }}/5
                             {% else %}
-                                --/5
+                            --/5
                             {% endif %}
                         </span>
                     </div>
                 </div>
-
-                <!-- Card 3: Tasks Progress -->
                 <div class="stat-card">
                     <div class="stat-icon"
                         style="background: linear-gradient(135deg, rgba(108, 99, 255, 0.2), rgba(108, 99, 255, 0.05)); color: #6C63FF;">
@@ -122,9 +119,9 @@
                     <div class="stat-info">
                         <span class="stat-number" style="font-size: 1.5rem; font-weight: 800; color: var(--white);">
                             {% if has_full_plan %}
-                                {{ completed_tasks }}/{{ total_tasks }}
+                            {{ completed_tasks }}/{{ total_tasks }}
                             {% else %}
-                                0/0
+                            0/0
                             {% endif %}
                         </span>
                         <span class="stat-label" style="font-size: 0.7rem; color: var(--gray);">Tasks Progress</span>
@@ -133,18 +130,15 @@
                         <i class="fas fa-check-circle"></i>
                         <span>
                             {% if has_full_plan %}
-                                {{ completed_tasks }} completed
+                            {{ completed_tasks }} completed
                             {% else %}
-                                No tasks yet
+                            No tasks yet
                             {% endif %}
                         </span>
                     </div>
                 </div>
             </section>
-
-            <!-- Dashboard Layout -->
             <div class="dashboard-layout">
-                <!-- Left Panel -->
                 <div class="left-panel">
                     <section class="tasks-section">
                         <div class="tasks-header">
@@ -156,15 +150,9 @@
                                 <button class="btn-dashboard-action regenerate" onclick="regeneratePlan()">
                                     <i class="fas fa-sync-alt"></i> Regenerate
                                 </button>
-                                <button class="btn-dashboard-action change-mood" onclick="changeMood()">
-                                    <i class="fas fa-smile"></i> Change Energy
-                                </button>
                                 {% elif has_mood %}
                                 <button class="btn-dashboard-action generate-plan" onclick="generateFullPlan()">
                                     <i class="fas fa-magic"></i> Generate Plan
-                                </button>
-                                <button class="btn-dashboard-action change-mood" onclick="changeMood()">
-                                    <i class="fas fa-smile"></i> Change Energy
                                 </button>
                                 {% else %}
                                 <button class="btn-dashboard-action set-mood" onclick="showMoodModal()">
@@ -202,10 +190,12 @@
                                     <div class="task-meta">
                                         <span class="task-subject"><i class="fas fa-book"></i> {{ task.subject }}</span>
                                         <span>•</span>
-                                        <span class="task-hours"><i class="fas fa-clock"></i> {{ task.estimated_hours }}h</span>
+                                        <span class="task-hours"><i class="fas fa-clock"></i> {{ task.estimated_hours
+                                            }}h</span>
                                         {% if task.chapter %}
                                         <span>•</span>
-                                        <span class="task-chapter"><i class="fas fa-bookmark"></i> {{ task.chapter }}</span>
+                                        <span class="task-chapter"><i class="fas fa-bookmark"></i> {{ task.chapter
+                                            }}</span>
                                         {% endif %}
                                     </div>
                                 </div>
@@ -256,8 +246,6 @@
                         {% endif %}
                     </section>
                 </div>
-
-                <!-- Right Panel -->
                 <div class="right-panel">
                     <div class="quick-access-panel">
                         <div class="panel-header">
@@ -447,77 +435,57 @@
             </div>
         </div>
     </div>
-
-    <!-- Regenerate Modal -->
     <div class="modal-overlay" id="regenerateModal">
         <div class="modal-box regenerate-modal">
             <div class="modal-icon">🔄</div>
             <div class="modal-title">Regenerate Your Plan</div>
             <div class="modal-message">
-                <p>Why do you want to regenerate your plan?</p>
-                <div class="regenerate-options-grid">
-                    <div class="regenerate-option" onclick="selectRegenerateReason('mood')">
-                        <div class="option-icon" style="background: linear-gradient(135deg, #FF6584, #FFA94D);">
-                            <i class="fas fa-smile"></i>
-                        </div>
-                        <div class="option-info">
-                            <span class="option-title">Change Energy</span>
-                            <span class="option-desc">Adjust energy and mood</span>
-                        </div>
-                        <div class="option-check"></div>
-                    </div>
-                    <div class="regenerate-option" onclick="selectRegenerateReason('priority')">
-                        <div class="option-icon" style="background: linear-gradient(135deg, #6C63FF, #8B83FF);">
-                            <i class="fas fa-flag"></i>
-                        </div>
-                        <div class="option-info">
-                            <span class="option-title">Change Priority</span>
-                            <span class="option-desc">Focus on specific topics</span>
-                        </div>
-                        <div class="option-check"></div>
-                    </div>
-                    <div class="regenerate-option" onclick="selectRegenerateReason('time')">
-                        <div class="option-icon" style="background: linear-gradient(135deg, #4CAF50, #66BB6A);">
-                            <i class="fas fa-clock"></i>
-                        </div>
-                        <div class="option-info">
-                            <span class="option-title">Time Constraint</span>
-                            <span class="option-desc">Adjust study hours</span>
-                        </div>
-                        <div class="option-check"></div>
-                    </div>
-                    <div class="regenerate-option" onclick="selectRegenerateReason('backlog')">
-                        <div class="option-icon" style="background: linear-gradient(135deg, #FFA94D, #FFC107);">
-                            <i class="fas fa-list"></i>
-                        </div>
-                        <div class="option-info">
-                            <span class="option-title">Clear Backlog</span>
-                            <span class="option-desc">Prioritize backlog items</span>
-                        </div>
-                        <div class="option-check"></div>
-                    </div>
-                </div>
-                <div id="reasonInputContainer" style="display: none;">
-                    <label for="customReason">
-                        <i class="fas fa-pen"></i> Describe your reason:
+                <p style="margin-bottom: 0.75rem;">Why? <span style="color: var(--gray); font-weight: 400;">(optional,
+                        helps me improve)</span></p>
+
+                <div class="regenerate-reason-list" id="regenerateReasonList">
+                    <label class="reason-radio-option" data-value="CHANGE_ENERGY">
+                        <input type="radio" name="regen_reason" value="CHANGE_ENERGY"
+                            onchange="selectRegenerateReason('CHANGE_ENERGY', this)">
+                        <span class="radio-dot"></span>
+                        <span class="reason-label">Change Energy Level</span>
                     </label>
-                    <textarea id="customReason" rows="2"
-                        placeholder="e.g., I want to focus more on Physics today because I have a test tomorrow..."
-                        oninput="updateCustomReason()"></textarea>
+                    <label class="reason-radio-option" data-value="TOO_HEAVY">
+                        <input type="radio" name="regen_reason" value="TOO_HEAVY"
+                            onchange="selectRegenerateReason('TOO_HEAVY', this)">
+                        <span class="radio-dot"></span>
+                        <span class="reason-label">Plan feels too heavy</span>
+                    </label>
+                    <label class="reason-radio-option" data-value="TOO_LIGHT">
+                        <input type="radio" name="regen_reason" value="TOO_LIGHT"
+                            onchange="selectRegenerateReason('TOO_LIGHT', this)">
+                        <span class="radio-dot"></span>
+                        <span class="reason-label">Plan feels too light</span>
+                    </label>
+                    <label class="reason-radio-option" data-value="WRONG_SUBJECTS">
+                        <input type="radio" name="regen_reason" value="WRONG_SUBJECTS"
+                            onchange="selectRegenerateReason('WRONG_SUBJECTS', this)">
+                        <span class="radio-dot"></span>
+                        <span class="reason-label">Wrong subjects today</span>
+                    </label>
+                    <label class="reason-radio-option" data-value="FRESH_TAKE">
+                        <input type="radio" name="regen_reason" value="FRESH_TAKE"
+                            onchange="selectRegenerateReason('FRESH_TAKE', this)">
+                        <span class="radio-dot"></span>
+                        <span class="reason-label">Just want a fresh take</span>
+                    </label>
                 </div>
             </div>
             <div class="modal-actions regenerate-actions">
                 <button class="btn btn-secondary" onclick="closeRegenerateModal()">
                     <i class="fas fa-times"></i> Cancel
                 </button>
-                <button class="btn btn-primary" id="confirmRegenerateBtn" onclick="confirmRegenerate()" disabled>
+                <button class="btn btn-primary" id="confirmRegenerateBtn" onclick="confirmRegenerate()">
                     <i class="fas fa-sync-alt"></i> Regenerate Plan
                 </button>
             </div>
         </div>
     </div>
-
-    <!-- Logout Modal -->
     <div class="modal-overlay" id="logoutModal">
         <div class="modal-box">
             <div class="modal-icon"></div>
@@ -530,8 +498,6 @@
             </div>
         </div>
     </div>
-
-    <!-- Loader Overlay -->
     <div id="loaderOverlay">
         <div
             style="background: var(--dark-card); padding: 2rem 3rem; border-radius: 18px; text-align: center; border: 1px solid var(--border-soft); box-shadow: 0 20px 60px rgba(0,0,0,0.6);">
@@ -547,7 +513,6 @@
             </div>
         </div>
     </div>
-
     <div id="toastContainer"></div>
     <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
 
@@ -755,12 +720,25 @@
                 .then(data => {
                     if (data.status === 'success') {
                         if (mood === 'NEUTRAL') {
-                            saveMoodAndGeneratePlan(mood, data.base_hours, csrfToken, btn, originalText);
+                            saveMoodAndGeneratePlan(
+                                mood,
+                                data.base_hours,
+                                csrfToken,
+                                btn,
+                                originalText,
+                                data.adjusted_hours,
+                                data.is_capped,
+                                data.cap_reason
+                            );
                         } else {
                             selectedMoodData = {
                                 mood: mood,
                                 baseHours: data.base_hours,
                                 adjustedHours: data.adjusted_hours,
+                                originalAdjustedHours: data.original_adjusted_hours,
+                                hoursLeft: data.hours_left,
+                                isCapped: data.is_capped,
+                                capReason: data.cap_reason,
                                 moodDisplay: data.mood_display,
                                 moodEmoji: data.mood_emoji,
                                 choice: null
@@ -784,7 +762,7 @@
                 });
         }
 
-        function saveMoodAndGeneratePlan(mood, baseHours, csrfToken, btn, originalText) {
+        function saveMoodAndGeneratePlan(mood, baseHours, csrfToken, btn, originalText, adjustedHours, isCapped, capReason) {
             showLoader();
 
             fetch('/plans/save-mood/', {
@@ -797,8 +775,10 @@
                     mood: mood,
                     energy_level: 3,
                     choice: 'keep',
-                    adjusted_hours: baseHours,
-                    base_hours: baseHours
+                    adjusted_hours: adjustedHours || baseHours,
+                    base_hours: baseHours,
+                    is_capped: isCapped || false,
+                    cap_reason: capReason || ''
                 })
             })
                 .then(response => response.json())
@@ -941,7 +921,9 @@
                     energy_level: 3,
                     choice: selectedMoodData.choice,
                     adjusted_hours: selectedMoodData.adjustedHours,
-                    base_hours: selectedMoodData.baseHours
+                    base_hours: selectedMoodData.baseHours,
+                    is_capped: selectedMoodData.isCapped || false,
+                    cap_reason: selectedMoodData.capReason || ''
                 })
             })
                 .then(response => response.json())
@@ -1030,21 +1012,21 @@
                     showToast('❌ Something went wrong.', 'error');
                 });
         }
-        let selectedRegenerateReason = null;
-        let selectedRegenerateReasonType = null;
+
+        // ============================================================
+        // REGENERATION WITH REASON
+        // ============================================================
+        let selectedRegenerateReasonType = 'GENERAL';
+        let selectedRegenerateReasonNote = '';
 
         function regeneratePlan() {
             const modal = document.getElementById('regenerateModal');
             if (modal) {
                 modal.style.display = 'flex';
-                selectedRegenerateReason = null;
-                selectedRegenerateReasonType = null;
-                document.querySelectorAll('.regenerate-option').forEach(el => {
-                    el.classList.remove('selected');
-                });
-                document.getElementById('reasonInputContainer').style.display = 'none';
-                document.getElementById('customReason').value = '';
-                document.getElementById('confirmRegenerateBtn').disabled = true;
+                selectedRegenerateReasonType = 'GENERAL';
+                selectedRegenerateReasonNote = '';
+                document.querySelectorAll('input[name="regen_reason"]').forEach(el => el.checked = false);
+                document.querySelectorAll('.reason-radio-option').forEach(el => el.classList.remove('selected'));
             }
         }
 
@@ -1052,95 +1034,55 @@
             document.getElementById('regenerateModal').style.display = 'none';
         }
 
-        function selectRegenerateReason(type) {
-            document.querySelectorAll('.regenerate-option').forEach(el => {
-                el.classList.remove('selected');
-            });
-            const clickedOption = document.querySelector(`.regenerate-option[onclick*="${type}"]`);
-            if (clickedOption) {
-                clickedOption.classList.add('selected');
+        function selectRegenerateReason(type, inputEl) {
+            document.querySelectorAll('.reason-radio-option').forEach(el => el.classList.remove('selected'));
+            if (inputEl) {
+                inputEl.closest('.reason-radio-option').classList.add('selected');
             }
-            
             selectedRegenerateReasonType = type;
-            const reasonInputContainer = document.getElementById('reasonInputContainer');
-            const confirmBtn = document.getElementById('confirmRegenerateBtn');
-            
-            if (type === 'general') {
-                reasonInputContainer.style.display = 'block';
-                confirmBtn.disabled = true;
-                selectedRegenerateReason = null;
-            } else {
-                reasonInputContainer.style.display = 'none';
-                selectedRegenerateReason = getReasonForType(type);
-                confirmBtn.disabled = false;
-            }
-        }
-
-        function getReasonForType(type) {
-            const reasons = {
-                'mood': 'User wants to change mood and regenerate tasks. Please adjust difficulty and duration based on the new mood and energy level.',
-                'priority': 'User wants to change task priorities. Please prioritize high-importance topics and chapters.',
-                'time': 'User has different time availability. Please adjust total hours and task distribution accordingly.',
-                'backlog': 'User wants to focus on backlog clearance. Prioritize tasks related to pending backlog items.',
-            };
-            return reasons[type] || 'User requested plan regeneration.';
-        }
-
-        function updateCustomReason() {
-            const customReason = document.getElementById('customReason').value.trim();
-            const confirmBtn = document.getElementById('confirmRegenerateBtn');
-            
-            if (customReason) {
-                selectedRegenerateReason = customReason;
-                confirmBtn.disabled = false;
-            } else {
-                selectedRegenerateReason = null;
-                confirmBtn.disabled = true;
-            }
         }
 
         function confirmRegenerate() {
-            if (!selectedRegenerateReason) {
-                showToast('Please select a reason or describe your need.', 'warning');
+            // ✅ If CHANGE_ENERGY is selected, close regenerate modal and open mood modal
+            if (selectedRegenerateReasonType === 'CHANGE_ENERGY') {
+                closeRegenerateModal();
+                showMoodModal();
                 return;
             }
 
-            // Show loader
             showLoader();
 
             const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
-            
+
+            const requestBody = {
+                reason_type: selectedRegenerateReasonType,
+                reason: selectedRegenerateReasonNote || ''
+            };
+
             fetch('/plans/regenerate/', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'X-CSRFToken': csrfToken
                 },
-                body: JSON.stringify({
-                    reason: selectedRegenerateReason,
-                    reason_type: selectedRegenerateReasonType || 'USER_REQUEST'
+                body: JSON.stringify(requestBody)
+            })
+                .then(response => response.json())
+                .then(data => {
+                    hideLoader();
+                    if (data.status === 'success') {
+                        showToast('✅ Plan regenerated successfully!', 'success');
+                        closeRegenerateModal();
+                        setTimeout(() => window.location.reload(), 800);
+                    } else {
+                        showToast('❌ ' + data.message, 'error');
+                    }
                 })
-            })
-            .then(response => response.json())
-            .then(data => {
-                hideLoader();
-                if (data.status === 'success') {
-                    showToast('✅ Plan regenerated successfully!', 'success');
-                    closeRegenerateModal();
-                    setTimeout(() => window.location.reload(), 800);
-                } else {
-                    showToast('❌ ' + data.message, 'error');
-                }
-            })
-            .catch(error => {
-                hideLoader();
-                console.error('Error:', error);
-                showToast('❌ Something went wrong. Please try again.', 'error');
-            });
-        }
-
-        function changeMood() {
-            showMoodModal();
+                .catch(error => {
+                    hideLoader();
+                    console.error('Error:', error);
+                    showToast('❌ Something went wrong. Please try again.', 'error');
+                });
         }
 
         document.addEventListener('keydown', function (e) {
@@ -1168,31 +1110,31 @@
         });
 
         document.addEventListener('DOMContentLoaded', function () {
-            const hasFullPlan = {{ has_full_plan|yesno:"true,false" }};
-            const totalTasks = {{ total_tasks }};
-            const completedTasks = {{ completed_tasks }};
+            const hasFullPlan = {{has_full_plan| yesno:"true,false"}};
+        const totalTasks = {{ total_tasks }};
+        const completedTasks = {{ completed_tasks }};
 
-            if (hasFullPlan && totalTasks > 0 && completedTasks === totalTasks) {
-                const today = new Date().toDateString();
-                const lastShown = sessionStorage.getItem('celebrationShown_' + {{ user.id }});
+        if (hasFullPlan && totalTasks > 0 && completedTasks === totalTasks) {
+            const today = new Date().toDateString();
+            const lastShown = sessionStorage.getItem('celebrationShown_' + {{ user.id }});
 
-                if (lastShown !== today) {
-                    setTimeout(function () {
-                        const modal = document.getElementById('celebrationModal');
-                        if (modal) {
-                            modal.style.display = 'flex';
-                            createConfetti();
-                        }
-                    }, 800);
+        if (lastShown !== today) {
+            setTimeout(function () {
+                const modal = document.getElementById('celebrationModal');
+                if (modal) {
+                    modal.style.display = 'flex';
+                    createConfetti();
                 }
+            }, 800);
+        }
             }
 
-            const hasMood = {{ has_mood|yesno:"true,false" }};
-            if (!hasMood && !hasFullPlan) {
-                setTimeout(function () {
-                    showMoodModal();
-                }, 500);
-            }
+        const hasMood = {{has_mood| yesno:"true,false"}};
+        if (!hasMood && !hasFullPlan) {
+            setTimeout(function () {
+                showMoodModal();
+            }, 500);
+        }
         });
 
         console.log('%c🚀 MyApp - Dashboard', 'font-size: 20px; font-weight: bold; color: #6C63FF;');

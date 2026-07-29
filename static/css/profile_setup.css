@@ -13,7 +13,7 @@
     --gradient: linear-gradient(135deg, #6C63FF 0%, #FF6584 100%);
     --radius: 16px;
     --shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
-    --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    --transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 * {

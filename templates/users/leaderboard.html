@@ -1,0 +1,213 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Leaderboard - MyApp</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/leaderboard.css' %}">
+</head>
+<body>
+    <div class="dashboard-container">
+        <aside class="sidebar">
+            <div class="sidebar-brand">
+                <i class="fas fa-rocket"></i>
+                <span>MyApp</span>
+            </div>
+            <nav class="sidebar-nav">
+                <a href="{% url 'myapp:dashboard' %}" class="nav-item">
+                    <i class="fas fa-home"></i>
+                    <span>Home</span>
+                </a>
+                <a href="{% url 'users:progress' %}" class="nav-item">
+                    <i class="fas fa-chart-line"></i>
+                    <span>Progress</span>
+                </a>
+                <a href="{% url 'users:plans' %}" class="nav-item">
+                    <i class="fas fa-calendar-check"></i>
+                    <span>Plans</span>
+                </a>
+                <a href="{% url 'users:stats' %}" class="nav-item">
+                    <i class="fas fa-chart-pie"></i>
+                    <span>Stats</span>
+                </a>
+                <a href="{% url 'users:leaderboard' %}" class="nav-item active">
+                    <i class="fas fa-trophy"></i>
+                    <span>Leaderboard</span>
+                </a>
+            </nav>
+            <div class="sidebar-footer">
+                <a href="{% url 'users:profile' %}" class="nav-item">
+                    <div class="user-info">
+                        <div class="user-avatar">{{ display_name|first|upper }}</div>
+                        <div class="user-details">
+                            <span class="user-name">{{ display_name }}</span>
+                            <span class="user-role">User</span>
+                        </div>
+                    </div>
+                </a>
+                <a href="{% url 'users:logout' %}" class="nav-item logout">
+                    <i class="fas fa-sign-out-alt"></i>
+                    <span>Logout</span>
+                </a>
+            </div>
+        </aside>
+
+        <main class="main-content">
+            <header class="main-header">
+                <div>
+                    <h1><span class="header-icon">🏆</span>Global Leaderboard</h1>
+                    <p class="header-subtitle">Weekly performance rankings</p>
+                </div>
+                <div class="header-actions">
+                    <span class="date">{{ today|date:"l, F j, Y" }}</span>
+                </div>
+            </header>
+
+            <div id="leaderboard-container">
+                <div class="leaderboard-loader">
+                    <div class="spinner"></div>
+                    <p>Loading leaderboard...</p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <style>
+        .leaderboard-loader {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 400px;
+            color: var(--gray);
+        }
+        .leaderboard-loader .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid var(--border-soft);
+            border-top: 3px solid var(--primary);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 1rem;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+        fetchLeaderboard();
+    });
+
+    function fetchLeaderboard() {
+        const container = document.getElementById('leaderboard-container');
+        
+        fetch('/api/leaderboard/')
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    renderLeaderboard(data);
+                } else {
+                    container.innerHTML = `
+                        <div class="empty-state">
+                            <i class="fas fa-trophy" style="font-size: 3rem; opacity: 0.3;"></i>
+                            <p style="color: var(--gray);">${data.message || 'Failed to load leaderboard'}</p>
+                        </div>
+                    `;
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <i class="fas fa-exclamation-triangle" style="font-size: 3rem; opacity: 0.3;"></i>
+                        <p style="color: var(--gray);">Error loading leaderboard. Please try again.</p>
+                    </div>
+                `;
+            });
+    }
+
+        function renderLeaderboard(data) {
+            const container = document.getElementById('leaderboard-container');
+            
+            const rankEmojis = ['🥇', '🥈', '🥉'];
+            
+            let html = `
+                <div class="leaderboard-header">
+                    <div class="week-info">
+                        <span class="week-label">Week of ${formatDate(data.week.start)} - ${formatDate(data.week.end)}</span>
+                        <span class="total-users">${data.total_users} users</span>
+                    </div>
+                </div>
+                
+                <div class="leaderboard-list">
+            `;
+            
+            data.leaderboard.forEach((entry, index) => {
+                const rankDisplay = index < 3 ? rankEmojis[index] : `#${entry.rank}`;
+                const rankClass = index < 3 ? `rank-${index + 1}` : '';
+                
+                html += `
+                    <div class="leaderboard-item ${rankClass}">
+                        <div class="rank-badge">${rankDisplay}</div>
+                        <div class="user-info">
+                            <div class="user-avatar-small">
+                                ${entry.user.name.charAt(0).toUpperCase()}
+                            </div>
+                            <span class="user-name">${entry.user.name}</span>
+                        </div>
+                        <div class="user-metrics">
+                            <span class="metric">
+                                <i class="fas fa-check-circle" style="color: #4CAF50;"></i>
+                                ${entry.metrics.completion}%
+                            </span>
+                            <span class="metric">
+                                <i class="fas fa-fire" style="color: #FF6584;"></i>
+                                ${entry.metrics.streak}d
+                            </span>
+                            <span class="metric">
+                                <i class="fas fa-tasks" style="color: #6C63FF;"></i>
+                                ${entry.metrics.tasks}
+                            </span>
+                            <span class="metric">
+                                <i class="fas fa-clock" style="color: #FFA94D;"></i>
+                                ${entry.metrics.hours}h
+                            </span>
+                        </div>
+                        <div class="user-score">${entry.score} pts</div>
+                    </div>
+                `;
+            });
+            
+            html += `
+                </div>
+            `;
+            
+            // Current user's position
+            if (data.current_user && data.current_user.rank) {
+                const rankEmoji = data.current_user.rank <= 3 ? rankEmojis[data.current_user.rank - 1] : `#${data.current_user.rank}`;
+                html += `
+                    <div class="current-user-card">
+                        <div class="rank-badge">${rankEmoji}</div>
+                        <span class="user-name">You</span>
+                        <span class="user-score">${data.current_user.score || '--'} pts</span>
+                    </div>
+                `;
+            }
+            
+            container.innerHTML = html;
+        }
+
+        function formatDate(dateStr) {
+            const date = new Date(dateStr + 'T00:00:00');
+            return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        }
+    </script>
+</body>
+</html>

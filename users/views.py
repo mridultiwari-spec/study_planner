@@ -18,7 +18,7 @@ from .models import (
     UserProfile, Subject, Chapter, UserChapterProgress, ChapterSubTopic,
     UserSubTopicProgress, DailyHistory, Plan, Task, Backlog,
     MoodChoices, PlanStatusChoices, TaskStatusChoices,
-    BacklogPriorityChoices, BacklogStatusChoices,
+    BacklogPriorityChoices, BacklogStatusChoices, WeeklyLeaderboardCache,
 )
 from .services.gemini_service import GeminiPlanGenerator
 
@@ -308,6 +308,10 @@ def handle_daily_history(request):
         create_or_update_daily_history(profile, today_plan, effective_today)
 
 
+# ============================================================
+# REGISTRATION & AUTHENTICATION VIEWS
+# ============================================================
+
 class RegisterView(View):
     """
     User Registration View
@@ -415,6 +419,10 @@ def custom_logout(request):
     return redirect('myapp:landing')
 
 
+# ============================================================
+# PROFILE VIEWS
+# ============================================================
+
 @login_required
 def profile_view(request):
     try:
@@ -518,6 +526,10 @@ def complete_profile_setup(request):
         return JsonResponse({'success': False, 'message': str(e)})
 
 
+# ============================================================
+# CHAPTER SELECTION VIEWS
+# ============================================================
+
 @login_required
 def chapter_selection(request):
     user = request.user
@@ -605,6 +617,10 @@ def save_all_chapters(request):
         print(f"Save all chapters error: {e}")
         return JsonResponse({'success': False, 'message': str(e)})
 
+
+# ============================================================
+# PROGRESS & PLANS VIEWS
+# ============================================================
 
 @login_required
 def progress_view(request):
@@ -808,11 +824,12 @@ def plans_view(request):
 
     handle_daily_history(request)
 
-    today = get_effective_today()
+    real_today = timezone.localtime().date()
+    effective_today = get_effective_today()
 
     today_plan = Plan.objects.filter(
         user=profile,
-        plan_date=today
+        plan_date=effective_today
     ).first()
 
     has_plan = today_plan is not None
@@ -821,7 +838,7 @@ def plans_view(request):
     if not has_plan:
         today_plan = Plan.objects.create(
             user=profile,
-            plan_date=today,
+            plan_date=effective_today,
             status=PlanStatusChoices.PENDING
         )
         has_plan = True
@@ -883,16 +900,16 @@ def plans_view(request):
     ).count()
     plan_day = 1
     plan_total_days = 30
-    year = today.year
-    month = today.month
+    year = real_today.year
+    month = real_today.month
 
     cal = calendar.monthcalendar(year, month)
 
     activity_levels = {}
     previous_plans = Plan.objects.filter(
         user=profile,
-        plan_date__lt=today,
-        plan_date__gte=date(today.year, today.month, 1)
+        plan_date__lt=effective_today,
+        plan_date__gte=date(real_today.year, real_today.month, 1)
     )
 
     for plan in previous_plans:
@@ -903,7 +920,7 @@ def plans_view(request):
             level = 1
         activity_levels[day] = level
     if has_plan:
-        day = today.day
+        day = effective_today.day
         if has_full_plan:
             level = 4 if completion_percentage >= 80 else 3 if completion_percentage >= 50 else 2
         else:
@@ -919,12 +936,12 @@ def plans_view(request):
             else:
                 date_obj = datetime(year, month, day).date()
 
-                if date_obj > today:
+                if date_obj > real_today:
                     css_class = 'upcoming'
                 else:
                     level = activity_levels.get(day, 0)
                     css_class = f'level-{level}'
-                    if date_obj == today:
+                    if date_obj == real_today:
                         css_class += ' today'
                     if Plan.objects.filter(user=profile, plan_date=date_obj).exists():
                         css_class += ' has-plan'
@@ -971,7 +988,8 @@ def plans_view(request):
         'calendar_data': calendar_data,
         'month_name': calendar.month_name[month],
         'year': year,
-        'today': today,
+        'today': real_today,
+        'effective_today': effective_today,
         'user': user,
         'profile': profile,
         'display_name': display_name,
@@ -979,6 +997,7 @@ def plans_view(request):
     }
 
     return render(request, 'users/plans.html', context)
+
 
 @login_required
 def get_date_history_api(request):
@@ -990,38 +1009,31 @@ def get_date_history_api(request):
         return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
     
     try:
-        # Get date from query params
         date_str = request.GET.get('date')
         if not date_str:
             return JsonResponse({'status': 'error', 'message': 'Date parameter is required.'})
         
-        # Parse date
         try:
             selected_date = datetime.strptime(date_str, '%Y-%m-%d').date()
         except ValueError:
             return JsonResponse({'status': 'error', 'message': 'Invalid date format. Use YYYY-MM-DD.'})
         
-        # Get user profile
         try:
             profile = request.user.profile
         except UserProfile.DoesNotExist:
             return JsonResponse({'status': 'error', 'message': 'Profile not found.'})
         
-        # Get plan for the selected date
         plan = Plan.objects.filter(user=profile, plan_date=selected_date).first()
         
-        # Check if this is today or future
         today = get_effective_today()
         is_today = selected_date == today
         is_future = selected_date > today
         
-        # Get DailyHistory for this date (if exists)
         daily_history = DailyHistory.objects.filter(
             user=profile,
             entry_date=selected_date
         ).first()
         
-        # Prepare response data
         response_data = {
             'status': 'success',
             'date': selected_date.isoformat(),
@@ -1033,9 +1045,7 @@ def get_date_history_api(request):
             'is_archived': plan and plan.status == PlanStatusChoices.ARCHIVED if plan else False,
         }
         
-        # If plan exists, get plan details
         if plan:
-            # Mood details
             mood_display_map = {
                 'ENERGETIC': 'Energetic',
                 'FOCUSED': 'Focused',
@@ -1058,11 +1068,9 @@ def get_date_history_api(request):
                 'energy': plan.energy_level or 3,
             }
             
-            # Study hours
             response_data['study_hours'] = float(plan.total_study_hours) if plan.total_study_hours else 0
             response_data['completed_hours'] = float(plan.completed_study_hours) if plan.completed_study_hours else 0
             
-            # Status
             status_display = {
                 'PENDING': 'Pending',
                 'ACTIVE': 'Active',
@@ -1074,10 +1082,8 @@ def get_date_history_api(request):
                 'display': status_display.get(plan.status, 'Unknown'),
             }
             
-            # Completion percentage
             response_data['completion_percentage'] = plan.completion_percentage
             
-            # Tasks
             tasks = Task.objects.filter(plan=plan).order_by('order')
             tasks_data = []
             for task in tasks:
@@ -1096,7 +1102,6 @@ def get_date_history_api(request):
             response_data['total_tasks'] = len(tasks_data)
             response_data['completed_tasks'] = sum(1 for t in tasks_data if t['is_completed'])
         
-        # If DailyHistory exists, get additional details
         if daily_history:
             response_data['history'] = {
                 'completion_percentage': float(daily_history.completion_percentage),
@@ -1106,7 +1111,6 @@ def get_date_history_api(request):
                 'mood': daily_history.mood,
             }
             
-            # If history has data and plan doesn't exist (archived), extract tasks from history
             if not plan and daily_history.data:
                 history_data = daily_history.data
                 response_data['tasks'] = history_data.get('tasks', [])
@@ -1115,7 +1119,6 @@ def get_date_history_api(request):
                 response_data['study_hours'] = history_data.get('total_study_hours', 0)
                 response_data['completion_percentage'] = history_data.get('completion_percentage', 0)
                 
-                # Get mood from history
                 if history_data.get('mood'):
                     mood_display_map = {
                         'ENERGETIC': 'Energetic',
@@ -1139,7 +1142,6 @@ def get_date_history_api(request):
                     }
                 response_data['is_archived'] = True
         
-        # If no plan and no history
         if not plan and not daily_history:
             response_data['message'] = 'No activity recorded for this date.'
             if is_future:
@@ -1155,6 +1157,10 @@ def get_date_history_api(request):
         traceback.print_exc()
         return JsonResponse({'status': 'error', 'message': str(e)})
 
+
+# ============================================================
+# PLAN API VIEWS
+# ============================================================
 
 @login_required
 def calculate_hours_api(request):
@@ -1191,6 +1197,27 @@ def calculate_hours_api(request):
         adjusted = base_hours * mood_factor * energy_factor
         adjusted_hours = round(max(2.0, min(10.0, adjusted)), 1)
 
+        # Check remaining hours before cutover (4:00 AM)
+        now = timezone.localtime()
+        cutover = now.replace(hour=CUTOVER_HOUR, minute=0, second=0, microsecond=0)
+        
+        if now < cutover:
+            hours_left = (cutover - now).seconds / 3600
+        else:
+            tomorrow_cutover = cutover + timedelta(days=1)
+            hours_left = (tomorrow_cutover - now).seconds / 3600
+        
+        hours_left = round(hours_left * 2) / 2
+        
+        original_adjusted = adjusted_hours
+        is_capped = False
+        cap_reason = None
+        
+        if adjusted_hours > hours_left:
+            adjusted_hours = max(1.0, round(hours_left, 1))
+            is_capped = True
+            cap_reason = f"Only {hours_left:.1f} hours left before cutover (4:00 AM)"
+
         mood_display_map = {
             'ENERGETIC': 'Energetic',
             'FOCUSED': 'Focused',
@@ -1211,12 +1238,17 @@ def calculate_hours_api(request):
             'status': 'success',
             'base_hours': base_hours,
             'adjusted_hours': adjusted_hours,
+            'original_adjusted_hours': original_adjusted if is_capped else None,
+            'hours_left': hours_left,
+            'is_capped': is_capped,
+            'cap_reason': cap_reason,
             'mood_display': mood_display_map.get(mood, mood),
             'mood_emoji': mood_emoji_map.get(mood, '🤔'),
             'difference': adjusted_hours - base_hours,
             'is_increase': adjusted_hours > base_hours,
             'is_decrease': adjusted_hours < base_hours
         }
+        print(f"🔍 Time check: {now.strftime('%H:%M')} | Hours left: {hours_left:.1f}h | Adjusted: {original_adjusted:.1f}h → Final: {adjusted_hours:.1f}h | Capped: {is_capped}")
 
         return JsonResponse(response_data)
 
@@ -1297,44 +1329,23 @@ def _get_chapter_progress_table(user, profile, exam_prefix):
 
 def _filter_pending_chapters(chapter_progress, user):
     filtered = []
-    total_chapters_added = 0
-
     for subj in chapter_progress:
         subject_chapters = []
         for ch in subj['chapters']:
             if ch['status'] == 'Completed':
                 continue
-
-            chapter_obj = Chapter.objects.filter(
-                name=ch['name'],
-                subject__name=subj['subject']
-            ).first()
-
+            chapter_obj = Chapter.objects.filter(name=ch['name'], subject__name=subj['subject']).first()
             if chapter_obj:
                 all_subtopics = ChapterSubTopic.objects.filter(chapter=chapter_obj)
                 completed_ids = UserSubTopicProgress.objects.filter(
-                    user=user,
-                    sub_topic__in=all_subtopics,
-                    status='COMPLETED'
+                    user=user, sub_topic__in=all_subtopics, status='COMPLETED'
                 ).values_list('sub_topic_id', flat=True)
-
-                pending = all_subtopics.exclude(id__in=completed_ids)
-
-                if pending.exists():
+                if all_subtopics.exclude(id__in=completed_ids).exists():
                     subject_chapters.append(ch)
-            if len(subject_chapters) >= 10:
+            if len(subject_chapters) >= 5:
                 break
-
         if subject_chapters:
-            filtered.append({
-                'subject': subj['subject'],
-                'chapters': subject_chapters
-            })
-            total_chapters_added += len(subject_chapters)
-
-        if total_chapters_added >= 10:
-            break
-
+            filtered.append({'subject': subj['subject'], 'chapters': subject_chapters})
     return filtered
 
 
@@ -1361,10 +1372,6 @@ def _get_completed_tasks_summary(plan):
 
 
 def _get_yesterday_summary(profile):
-    """
-    Pull yesterday's (app-day-relative) plan and its tasks, so the prompt
-    can force carry-over.
-    """
     effective_today = get_effective_today()
     yesterday = effective_today - timedelta(days=1)
 
@@ -1397,8 +1404,6 @@ def _get_yesterday_summary(profile):
 
 
 def _get_backlog_items(profile):
-    """Real backlog items, highest priority first - now actually populated
-    by finalize_plan()."""
     priority_order = models.Case(
         models.When(priority='HIGH', then=0),
         models.When(priority='MEDIUM', then=1),
@@ -1422,7 +1427,7 @@ def _get_backlog_items(profile):
 
 
 @login_required
-def generate_plan_api(request):
+def generate_plan_api(request, regeneration_reason=None):
     if request.method != 'POST':
         return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
 
@@ -1457,9 +1462,7 @@ def generate_plan_api(request):
         if remaining_hours <= 0.1:
             plan.status = PlanStatusChoices.COMPLETED
             plan.save()
-
             create_or_update_daily_history(profile, plan, today)
-
             return JsonResponse({
                 'status': 'success',
                 'message': 'All tasks are completed! 🎉',
@@ -1485,6 +1488,7 @@ def generate_plan_api(request):
             adjusted_hours=remaining_hours,
             completed_tasks=completed_tasks_summary,
             completed_hours=completed_hours,
+            regeneration_reason=regeneration_reason,
         )
         existing_tasks.filter(is_completed=False).delete()
 
@@ -1579,6 +1583,8 @@ def save_mood_api(request):
         choice = data.get('choice')
         adjusted_hours = data.get('adjusted_hours')
         base_hours = data.get('base_hours')
+        is_capped = data.get('is_capped', False)
+        cap_reason = data.get('cap_reason', '')
 
         if not mood:
             return JsonResponse({'status': 'error', 'message': 'Mood is required.'})
@@ -1600,12 +1606,18 @@ def save_mood_api(request):
 
         plan.mood_at_creation = mood
         plan.energy_level = int(energy_level) if energy_level else 3
+        
         if choice == 'adjust':
             plan.total_study_hours = adjusted_hours
             plan.remaining_study_hours = adjusted_hours
         else:
             plan.total_study_hours = base_hours
             plan.remaining_study_hours = base_hours
+
+        if is_capped:
+            plan.name = f"Plan - {today.strftime('%b %d, %Y')} (Capped: {cap_reason})"
+        else:
+            plan.name = f"Plan - {today.strftime('%b %d, %Y')}"
 
         plan.completed_study_hours = 0
         plan.status = PlanStatusChoices.PENDING
@@ -1615,11 +1627,13 @@ def save_mood_api(request):
 
         return JsonResponse({
             'status': 'success',
-            'message': 'Mood saved successfully!',
+            'message': 'Mood saved successfully!' + (' (Hours were capped due to time constraint)' if is_capped else ''),
             'plan_id': plan.id,
             'mood': mood,
             'energy_level': plan.energy_level,
-            'total_hours': float(plan.total_study_hours) if plan.total_study_hours else 0
+            'total_hours': float(plan.total_study_hours) if plan.total_study_hours else 0,
+            'is_capped': is_capped,
+            'cap_reason': cap_reason,
         })
 
     except Exception as e:
@@ -1720,6 +1734,17 @@ def toggle_task_api(request):
                     print(f"Error checking chapter completion: {e}")
             _resolve_backlogs_for_subject_chapter(profile, task.subject, task.chapter, task.sub_topic_ids)
 
+            try:
+                from django.db import transaction
+                with transaction.atomic():
+                    effective_today = get_effective_today()
+                    week_start = get_week_start_for_leaderboard(effective_today)
+                    cache_exists = WeeklyLeaderboardCache.objects.filter(week_start=week_start, is_active=True).exists()
+                    if cache_exists:
+                        update_leaderboard_for_user(profile, week_start)
+            except Exception as e:
+                print(f"Leaderboard update error: {e}")
+
             return JsonResponse({
                 'status': 'success',
                 'message': 'Task marked as completed! 🎉'
@@ -1811,6 +1836,21 @@ def regenerate_plan_api(request):
         if not plan.total_study_hours or plan.total_study_hours <= 0:
             return JsonResponse({'status': 'error', 'message': 'No study hours set. Please save your mood first.'})
 
+        try:
+            body = json.loads(request.body) if request.body else {}
+        except json.JSONDecodeError:
+            body = {}
+
+        allowed_reason_types = {'TOO_HEAVY', 'TOO_LIGHT', 'WRONG_SUBJECTS', 'FRESH_TAKE', 'GENERAL'}
+        reason_type = body.get('reason_type') or 'GENERAL'
+        if reason_type not in allowed_reason_types:
+            reason_type = 'GENERAL'
+        reason_note = (body.get('reason') or '').strip()
+
+        regeneration_reason = None
+        if reason_type != 'GENERAL' or reason_note:
+            regeneration_reason = {'type': reason_type, 'note': reason_note}
+
         plan.regeneration_count += 1
         plan.save()
 
@@ -1818,7 +1858,7 @@ def regenerate_plan_api(request):
 
         create_or_update_daily_history(profile, plan, today)
 
-        return generate_plan_api(request)
+        return generate_plan_api(request, regeneration_reason=regeneration_reason)
 
     except Exception as e:
         print(f"Regenerate plan error: {e}")
@@ -1826,11 +1866,412 @@ def regenerate_plan_api(request):
         traceback.print_exc()
         return JsonResponse({'status': 'error', 'message': str(e)})
 
-LEARNING_RATE_WINDOW_DAYS = 14 
+
+# ============================================================
+# LEADERBOARD FUNCTIONS
+# ============================================================
+
+def get_week_start_for_leaderboard(ref_date):
+    """
+    Get the start of the week (Sunday) for leaderboard.
+    """
+    days_since_sunday = (ref_date.weekday() + 1) % 7
+    return ref_date - timedelta(days=days_since_sunday)
+
+
+def calculate_user_weekly_score(profile, week_start, week_end):
+    """
+    Calculate weekly metrics for a single user.
+    """
+    daily_histories = DailyHistory.objects.filter(
+        user=profile,
+        entry_date__gte=week_start,
+        entry_date__lte=week_end
+    ).order_by('entry_date')
+    
+    if not daily_histories.exists():
+        return None
+    
+    avg_completion = daily_histories.aggregate(
+        avg_completion=models.Avg('completion_percentage')
+    )['avg_completion'] or 0
+    
+    streak = 0
+    effective_today = get_effective_today()
+    for day in range(7):
+        check_date = week_start + timedelta(days=day)
+        day_history = daily_histories.filter(entry_date=check_date).first()
+        
+        if day_history and day_history.completed_tasks > 0:
+            streak += 1
+        else:
+            if check_date > effective_today:
+                continue
+            else:
+                break
+    
+    total_tasks = daily_histories.aggregate(
+        total_tasks=models.Sum('completed_tasks')
+    )['total_tasks'] or 0
+    
+    total_hours = daily_histories.aggregate(
+        total_hours=models.Sum('total_hours')
+    )['total_hours'] or 0
+    
+    days_active = daily_histories.count()
+    days_in_week = min(7, (effective_today - week_start).days + 1)
+    if days_in_week > 0:
+        consistency = (days_active / days_in_week) * 100
+    else:
+        consistency = 0
+    
+    perfect_days = daily_histories.filter(
+        completion_percentage=100.0
+    ).count()
+    
+    return {
+        'profile': profile,
+        'avg_completion': float(avg_completion),
+        'weekly_streak': streak,
+        'total_tasks': total_tasks,
+        'total_hours': float(total_hours),
+        'consistency': consistency,
+        'perfect_days': perfect_days,
+        'days_active': days_active,
+        'days_in_week': days_in_week,
+    }
+
+
+def calculate_leaderboard_score(metrics):
+    """
+    Calculate scores from metrics.
+    """
+    if not metrics:
+        return None
+    
+    raw_score = (
+        metrics['avg_completion'] * 0.30 +
+        metrics['weekly_streak'] * 0.25 +
+        min(metrics['total_tasks'], 50) * 0.20 +
+        min(metrics['total_hours'], 30) * 0.15 +
+        metrics['consistency'] * 0.10
+    )
+    
+    max_raw_score = (
+        100 * 0.30 + 7 * 0.25 + 50 * 0.20 + 30 * 0.15 + 100 * 0.10
+    )
+    
+    if max_raw_score > 0:
+        normalized_score = (raw_score / max_raw_score) * 100
+    else:
+        normalized_score = 0
+    
+    bonus_score = 0
+    bonus_score += min(metrics['total_tasks'] // 5, 10)
+    bonus_score += metrics['perfect_days'] * 3
+    
+    final_score = (normalized_score * 0.70) + (bonus_score * 0.30)
+    
+    return {
+        'raw_score': raw_score,
+        'normalized_score': normalized_score,
+        'bonus_score': bonus_score,
+        'final_score': final_score,
+    }
+
+
+def update_weekly_leaderboard(week_start=None):
+    """
+    Update the weekly leaderboard cache for all users.
+    """
+    if not week_start:
+        effective_today = get_effective_today()
+        week_start = get_week_start_for_leaderboard(effective_today)
+    
+    week_end = week_start + timedelta(days=6)
+    
+    from django.db.models import Q
+    from users.models import UserProfile
+    
+    active_profiles = UserProfile.objects.filter(
+        Q(daily_history__entry_date__gte=week_start) &
+        Q(daily_history__entry_date__lte=week_end)
+    ).distinct()
+    
+    leaderboard_entries = []
+    
+    for profile in active_profiles:
+        metrics = calculate_user_weekly_score(profile, week_start, week_end)
+        if metrics:
+            scores = calculate_leaderboard_score(metrics)
+            if scores:
+                leaderboard_entries.append({
+                    'profile': profile,
+                    'metrics': metrics,
+                    'scores': scores,
+                })
+    
+    leaderboard_entries.sort(
+        key=lambda x: x['scores']['final_score'],
+        reverse=True
+    )
+    
+    from django.db import transaction
+    
+    with transaction.atomic():
+        WeeklyLeaderboardCache.objects.filter(
+            week_start=week_start
+        ).delete()
+        
+        for rank, entry in enumerate(leaderboard_entries, 1):
+            metrics = entry['metrics']
+            scores = entry['scores']
+            
+            WeeklyLeaderboardCache.objects.create(
+                user=entry['profile'],
+                week_start=week_start,
+                week_end=week_end,
+                avg_completion=metrics['avg_completion'],
+                weekly_streak=metrics['weekly_streak'],
+                total_tasks=metrics['total_tasks'],
+                total_hours=metrics['total_hours'],
+                consistency=metrics['consistency'],
+                perfect_days=metrics['perfect_days'],
+                raw_score=scores['raw_score'],
+                normalized_score=scores['normalized_score'],
+                final_score=scores['final_score'],
+                rank=rank,
+                is_active=True,
+            )
+    
+    return len(leaderboard_entries)
+
+
+def update_leaderboard_for_user(profile, week_start):
+    """
+    Update leaderboard for a single user (called on task completion).
+    """
+    week_end = week_start + timedelta(days=6)
+    
+    metrics = calculate_user_weekly_score(profile, week_start, week_end)
+    if not metrics:
+        return
+    
+    scores = calculate_leaderboard_score(metrics)
+    if not scores:
+        return
+    
+    entry, created = WeeklyLeaderboardCache.objects.update_or_create(
+        user=profile,
+        week_start=week_start,
+        defaults={
+            'week_end': week_end,
+            'avg_completion': metrics['avg_completion'],
+            'weekly_streak': metrics['weekly_streak'],
+            'total_tasks': metrics['total_tasks'],
+            'total_hours': metrics['total_hours'],
+            'consistency': metrics['consistency'],
+            'perfect_days': metrics['perfect_days'],
+            'raw_score': scores['raw_score'],
+            'normalized_score': scores['normalized_score'],
+            'final_score': scores['final_score'],
+            'is_active': True,
+        }
+    )
+    
+    recalculate_ranks(week_start)
+
+
+def recalculate_ranks(week_start):
+    """
+    Recalculate ranks for all users in a week.
+    """
+    from django.db import connection
+    
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE users_weekly_leaderboard_cache AS target
+            SET rank = subquery.new_rank
+            FROM (
+                SELECT 
+                    id,
+                    ROW_NUMBER() OVER (ORDER BY final_score DESC) as new_rank
+                FROM users_weekly_leaderboard_cache
+                WHERE week_start = %s
+                AND is_active = true
+            ) AS subquery
+            WHERE target.id = subquery.id
+            AND target.week_start = %s
+        """, [week_start, week_start])
+
+
+def get_leaderboard_data(week_start=None, limit=100):
+    """
+    Get leaderboard data for display.
+    """
+    if not week_start:
+        effective_today = get_effective_today()
+        week_start = get_week_start_for_leaderboard(effective_today)
+    
+    entries = WeeklyLeaderboardCache.objects.filter(
+        week_start=week_start,
+        is_active=True
+    ).select_related('user', 'user__user').order_by('rank')[:limit]
+    
+    return entries
+
+
+def get_user_rank(user_profile, week_start=None):
+    """
+    Get the current user's rank.
+    """
+    if not week_start:
+        effective_today = get_effective_today()
+        week_start = get_week_start_for_leaderboard(effective_today)
+    
+    entry = WeeklyLeaderboardCache.objects.filter(
+        user=user_profile,
+        week_start=week_start,
+        is_active=True
+    ).first()
+    
+    return entry.rank if entry else None
+
+
+@login_required
+def leaderboard_page(request):
+    """
+    Leaderboard page view.
+    """
+    try:
+        profile = request.user.profile
+        display_name = profile.full_name if profile.full_name else request.user.email
+    except UserProfile.DoesNotExist:
+        display_name = request.user.email
+    
+    context = {
+        'display_name': display_name,
+        'title': 'Leaderboard',
+        'today': timezone.localtime().date(),
+        'user': request.user,
+    }
+    return render(request, 'users/leaderboard.html', context)
+
+
+@login_required
+def leaderboard_api(request):
+    """
+    API endpoint to get weekly leaderboard data.
+    """
+    try:
+        profile = request.user.profile
+    except UserProfile.DoesNotExist:
+        return JsonResponse({
+            'status': 'error',
+            'message': 'Profile not found.'
+        }, status=404)
+    
+    effective_today = get_effective_today()
+    week_start = get_week_start_for_leaderboard(effective_today)
+    week_end = week_start + timedelta(days=6)
+    
+    cache_exists = WeeklyLeaderboardCache.objects.filter(
+        week_start=week_start,
+        is_active=True
+    ).exists()
+    
+    if not cache_exists:
+        update_weekly_leaderboard(week_start)
+    
+    entries = get_leaderboard_data(week_start)
+    
+    current_user_rank = get_user_rank(profile, week_start)
+    current_user_score = None
+    
+    current_entry = WeeklyLeaderboardCache.objects.filter(
+        user=profile,
+        week_start=week_start,
+        is_active=True
+    ).first()
+    
+    if current_entry:
+        current_user_score = round(current_entry.final_score, 2)
+    
+    leaderboard_data = []
+    for entry in entries:
+        user_profile = entry.user
+        leaderboard_data.append({
+            'rank': entry.rank,
+            'user': {
+                'id': user_profile.user.id,
+                'name': user_profile.full_name,
+                'avatar': user_profile.image.url if user_profile.image else None,
+            },
+            'score': round(entry.final_score, 2),
+            'metrics': {
+                'completion': round(entry.avg_completion, 1),
+                'streak': entry.weekly_streak,
+                'tasks': entry.total_tasks,
+                'hours': float(entry.total_hours),
+                'consistency': round(entry.consistency, 1),
+                'perfect_days': entry.perfect_days,
+            }
+        })
+    
+    return JsonResponse({
+        'status': 'success',
+        'week': {
+            'start': week_start.isoformat(),
+            'end': week_end.isoformat(),
+        },
+        'leaderboard': leaderboard_data,
+        'current_user': {
+            'rank': current_user_rank if current_user_rank else None,
+            'score': current_user_score,
+        },
+        'total_users': WeeklyLeaderboardCache.objects.filter(
+            week_start=week_start,
+            is_active=True
+        ).count(),
+    })
+
+
+@login_required
+def update_leaderboard_manual(request):
+    """
+    Manually trigger leaderboard update (admin only).
+    """
+    if not request.user.is_superuser:
+        return JsonResponse({
+            'status': 'error',
+            'message': 'Permission denied.'
+        }, status=403)
+    
+    try:
+        count = update_weekly_leaderboard()
+        return JsonResponse({
+            'status': 'success',
+            'message': f'Leaderboard updated with {count} users.',
+            'count': count,
+        })
+    except Exception as e:
+        return JsonResponse({
+            'status': 'error',
+            'message': str(e),
+        }, status=500)
+
+
+# ============================================================
+# SYLLABUS FORECAST & STATS HELPER FUNCTIONS
+# ============================================================
+
+LEARNING_RATE_WINDOW_DAYS = 14
+
+
 def get_syllabus_forecast(user, profile, exam_prefix):
     """
     Projects whether the user will finish the syllabus before their exam
-    date, based on their actual recent sub-topic completion pace.
+    date, based on their actual average sub-topic completion rate.
     """
     relevant_subtopics = ChapterSubTopic.objects.filter(
         models.Q(chapter__subject__exam_type='BOTH') |
@@ -1845,33 +2286,58 @@ def get_syllabus_forecast(user, profile, exam_prefix):
     remaining_subtopics = max(0, total_subtopics - completed_subtopics)
 
     today = get_effective_today()
-    first_progress = completed_qs.order_by('completed_at').first()
-    if first_progress and first_progress.completed_at:
-        days_active = max(1, (timezone.now() - first_progress.completed_at).days)
+    
+    daily_history = DailyHistory.objects.filter(
+        user=profile,
+        completed_tasks__gt=0
+    ).order_by('entry_date')
+    
+    total_active_days = daily_history.count()
+    
+    if total_active_days > 0:
+        avg_daily_pace = completed_subtopics / total_active_days
     else:
-        days_active = 1
-    window_days = min(LEARNING_RATE_WINDOW_DAYS, days_active)
-
-    window_start = timezone.now() - timedelta(days=window_days)
+        avg_daily_pace = 0
+    
+    window_start = timezone.now() - timedelta(days=LEARNING_RATE_WINDOW_DAYS)
     recent_completed = completed_qs.filter(completed_at__gte=window_start).count()
-    daily_pace = recent_completed / window_days if window_days > 0 else 0
+    recent_daily_pace = recent_completed / LEARNING_RATE_WINDOW_DAYS if LEARNING_RATE_WINDOW_DAYS > 0 else 0
+    
+    if total_active_days >= 7:
+        daily_pace = avg_daily_pace
+        pace_source = f"{total_active_days} days average"
+    else:
+        daily_pace = recent_daily_pace if recent_daily_pace > 0 else avg_daily_pace
+        pace_source = "recent activity"
 
     result = {
         'total_subtopics': total_subtopics,
         'completed_subtopics': completed_subtopics,
         'remaining_subtopics': remaining_subtopics,
         'daily_pace': round(daily_pace, 2),
+        'avg_daily_pace': round(avg_daily_pace, 2),
+        'recent_daily_pace': round(recent_daily_pace, 2),
+        'total_active_days': total_active_days,
+        'pace_source': pace_source,
         'has_exam_date': bool(profile.expected_exam_date),
         'days_until_exam': None,
         'projected_days_needed': None,
         'projected_completion_date': None,
         'completion_chance_percent': None,
         'status_label': 'Not enough data yet',
+        'recommendation': None,
     }
 
     if remaining_subtopics == 0:
         result['completion_chance_percent'] = 100
-        result['status_label'] = 'Syllabus already complete! 🎉'
+        result['status_label'] = '🎉 Syllabus already complete! 🎉'
+        result['recommendation'] = 'Focus on revision and practice now.'
+        return result
+
+    if total_active_days == 0 and daily_pace == 0:
+        result['status_label'] = '📚 Start studying to see your forecast!'
+        result['completion_chance_percent'] = 0
+        result['recommendation'] = 'Complete at least a few topics to get an accurate forecast.'
         return result
 
     if profile.expected_exam_date:
@@ -1880,9 +2346,10 @@ def get_syllabus_forecast(user, profile, exam_prefix):
     else:
         days_until_exam = None
 
-    if daily_pace <= 0:
-        result['status_label'] = 'Complete a few more topics to see your forecast'
+    if daily_pace <= 0.01:
+        result['status_label'] = '📖 Complete a few more topics to see your forecast'
         result['completion_chance_percent'] = 0
+        result['recommendation'] = 'Start completing tasks to build your study momentum.'
         return result
 
     projected_days_needed = remaining_subtopics / daily_pace
@@ -1890,28 +2357,53 @@ def get_syllabus_forecast(user, profile, exam_prefix):
     result['projected_completion_date'] = today + timedelta(days=round(projected_days_needed))
 
     if days_until_exam is None:
-        result['status_label'] = f"At this pace, you'll finish in ~{round(projected_days_needed)} days"
+        result['status_label'] = f"At your current pace, you'll finish in ~{round(projected_days_needed)} days"
         result['completion_chance_percent'] = None
+        result['recommendation'] = f"Add your exam date in profile for a complete forecast."
         return result
 
     if days_until_exam <= 0:
         result['completion_chance_percent'] = 0
-        result['status_label'] = 'Exam date has passed'
+        result['status_label'] = '⚠️ Exam date has passed'
+        result['recommendation'] = 'Update your exam date in your profile.'
         return result
 
-    chance = min(100, max(0, round((days_until_exam / projected_days_needed) * 100)))
+    required_pace = remaining_subtopics / days_until_exam
+    
+    if required_pace > 0:
+        raw_chance = (daily_pace / required_pace) * 100
+        chance = min(100, max(0, round(raw_chance)))
+    else:
+        chance = 100
+
     result['completion_chance_percent'] = chance
+    result['required_pace'] = round(required_pace, 2)
 
     if chance >= 100:
-        result['status_label'] = "You're on track to finish comfortably before your exam 🚀"
+        result['status_label'] = "🚀 On track to finish comfortably before your exam!"
+        result['recommendation'] = "Maintain your current pace and consider adding revision, be consistent and practice under time pressure."
+    elif chance >= 85:
+        result['status_label'] = "✅ Great pace! You're ahead of schedule."
+        result['recommendation'] = "Keep up the good work. You can add extra revision or practice."
     elif chance >= 70:
-        result['status_label'] = "You're mostly on pace - a small speed-up will get you there"
-    elif chance >= 40:
-        result['status_label'] = "Behind pace - consider increasing daily study hours"
+        result['status_label'] = "📊 You're mostly on pace - a small speed-up will help."
+        result['recommendation'] = f"Increase daily study by {round((required_pace - daily_pace) * 0.5, 1)} topics/day to get on track."
+    elif chance >= 50:
+        result['status_label'] = "⚠️ Behind pace - consider increasing your study hours."
+        result['recommendation'] = f"Try to complete {round(required_pace, 1)} topics/day instead of {round(daily_pace, 1)}."
+    elif chance >= 30:
+        result['status_label'] = "🔴 Significantly behind pace - syllabus may be at risk."
+        result['recommendation'] = f"Consider increasing study hours or focus on high-weightage chapters."
     else:
-        result['status_label'] = 'Significantly behind pace - syllabus at risk'
+        result['status_label'] = "🚨 Critical - syllabus completion is at serious risk."
+        result['recommendation'] = f"Need to complete {round(required_pace, 1)} topics/day. Consider a study plan review."
+
+    if total_active_days < 7:
+        result['status_label'] += " (Based on limited data)"
+        result['recommendation'] += " Your forecast will become more accurate as you study more."
 
     return result
+
 
 def get_weekly_trend(profile, weeks=8):
     """
@@ -2027,24 +2519,6 @@ def get_backlog_breakdown(profile):
     """
     Pending/in-progress backlog counts by priority, for a doughnut chart.
     """
-    counts = (
-        Backlog.objects.filter(profile.backlogs.model.status.field.model.objects.none().model and True or True)
-        if False else Backlog.objects.filter(
-            user=profile, status__in=[BacklogStatusChoices.PENDING, BacklogStatusChoices.IN_PROGRESS]
-        )
-        .values('priority')
-        .annotate(count=models.Count('id'))
-    )
-    counts = Backlog.objects.filter(
-        user=profile, status__in=[BacklogStatusChoices.PENDING, BacklogStatusChoices.IN_PROGRESS]
-    ).values('priority').annotate(count=models.Count('id'))
-
-    priority_map = {'HIGH': 'High', 'MEDIUM': 'Medium', 'LOW': 'Low'}
-    return [
-        {'label': priority_map.get(c['priority'], c['priority']), 'count': c['count']}
-        for c in counts
-    ]
-def get_backlog_breakdown(profile):
     counts = Backlog.objects.filter(
         user=profile, status__in=[BacklogStatusChoices.PENDING, BacklogStatusChoices.IN_PROGRESS]
     ).values('priority').annotate(count=models.Count('id'))
@@ -2076,6 +2550,11 @@ def get_all_time_stats(profile):
         'avg_hours_per_day': avg_hours_per_day,
     }
 
+
+# ============================================================
+# STATS VIEW
+# ============================================================
+
 @login_required
 def stats_view(request):
     user = request.user
@@ -2092,7 +2571,6 @@ def stats_view(request):
     exam_prefix = 'JEE'
     if profile.target_examination:
         exam_prefix = profile.target_examination.split('_')[0].upper()
-
 
     relevant_subtopics = ChapterSubTopic.objects.filter(
         models.Q(chapter__subject__exam_type='BOTH') |
@@ -2138,6 +2616,7 @@ def stats_view(request):
     subject_stats = get_subject_wise_stats(user, exam_prefix)
     mood_distribution = get_mood_distribution(profile)
     backlog_breakdown = get_backlog_breakdown(profile)
+    
     forecast = get_syllabus_forecast(user, profile, exam_prefix)
 
     backlog_pending_count = Backlog.objects.filter(
@@ -2168,7 +2647,6 @@ def stats_view(request):
         'subject_stats_json': json.dumps(subject_stats),
         'mood_distribution_json': json.dumps(mood_distribution),
         'backlog_breakdown_json': json.dumps(backlog_breakdown),
-
         'forecast': forecast,
     }
 
