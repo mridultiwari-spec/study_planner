@@ -240,6 +240,25 @@ class UserProfile(models.Model):
         verbose_name=_('Study Hours per Day'),
         help_text='Enter hours between 1 and 24'
     )
+
+    current_streak = models.IntegerField(
+        default=0,
+        help_text="Current consecutive days with at least 1 completed task (allows 2-day gap)"
+    )
+    longest_streak = models.IntegerField(
+        default=0,
+        help_text="Longest consecutive days with at least 1 completed task"
+    )
+    last_study_date = models.DateField(
+        null=True,
+        blank=True,
+        help_text="Last date the user completed at least 1 task"
+    )
+    streak_updated_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="Last time streak was updated"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     
@@ -823,6 +842,41 @@ class Plan(models.Model):
         related_name='derived_plans',
         help_text="Reference to the very first plan"
     )
+    GENERATION_STATUS_CHOICES = [
+        ('IDLE', 'Idle'),
+        ('GENERATING', 'Generating'),
+        ('COMPLETED', 'Completed'),
+        ('FAILED', 'Failed'),
+    ]
+ 
+    generation_status = models.CharField(
+        max_length=20,
+        choices=GENERATION_STATUS_CHOICES,
+        default='IDLE',
+        help_text="Background AI generation status for this plan's current cycle"
+    )
+    generation_started_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text="When the background Gemini generation was kicked off"
+    )
+    generation_completed_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text="When the background generation finished (success or failure)"
+    )
+    generation_error = models.TextField(
+        blank=True, null=True,
+        help_text="Error message if generation_status is FAILED"
+    )
+    notified = models.BooleanField(
+        default=True,
+        help_text=(
+            "Whether the 'plan is ready' toast has already been shown for "
+            "this generation cycle. Defaults to True so existing rows "
+            "aren't retroactively treated as 'unseen' after migrating - "
+            "the code explicitly sets this to False right when a new "
+            "generation is kicked off."
+        )
+    )
     
     ai_generated = models.BooleanField(
         default=False,
@@ -1021,6 +1075,14 @@ class Task(models.Model):
                     self._check_chapter_completion(first_subtopic.chapter)
             except Exception as e:
                 print(f"Error checking chapter completion: {e}")
+        try:
+            from users.streak_utils import update_user_streak
+            update_user_streak(self.user)
+        except ImportError: 
+            pass
+        except Exception as e:
+            print(f"Error updating streak: {e}")
+
     
     def _check_chapter_completion(self, chapter):
         """Check if all sub-topics of a chapter are completed"""
@@ -1176,13 +1238,12 @@ class WeeklyLeaderboardCache(models.Model):
     Cached weekly leaderboard data for performance.
     Updated daily via cron job or task completion.
     """
-    user = models.OneToOneField(
+    user = models.ForeignKey(
         UserProfile,
         on_delete=models.CASCADE,
-        related_name='weekly_leaderboard',
+        related_name='weekly_leaderboard_entries',  # Changed related_name
         verbose_name=_('User')
     )
-    
     week_start = models.DateField(
         help_text="Start of the week (Sunday)"
     )
@@ -1190,7 +1251,6 @@ class WeeklyLeaderboardCache(models.Model):
         help_text="End of the week (Saturday)"
     )
     
-    # Metrics
     avg_completion = models.DecimalField(
         max_digits=5,
         decimal_places=2,
@@ -1287,7 +1347,7 @@ def update_leaderboard_on_task_completion(sender, instance, created, **kwargs):
     if instance.is_completed:
         try:
             from django.db import transaction
-            # Import functions here to avoid circular imports
+            
             from users.views import (
                 get_effective_today,
                 get_week_start_for_leaderboard,

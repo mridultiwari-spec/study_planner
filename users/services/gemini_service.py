@@ -367,6 +367,7 @@ Go chapter-wise, as deep as {days_left} days allow. For "Not Started"/"Partial" 
 7. GOAL PACING: If the syllabus pace above shows the student is behind schedule, favor higher-weightage / higher-difficulty chapters and the subject(s) with the most pending sub-topics in the snapshot above; briefly note this trade-off in "mood_note". If on track, keep a balanced spread across subjects.
 8. TIME REALISM: EASY 0.3-0.5h | MEDIUM 0.7-1.0h | HARD 1.2-1.8h | PRACTICE 1.0-1.5h | REVISE 0.5-0.8h | REVIEW 0.3-0.5h.
 9. Total task hours must sum to ~{adjusted_hours:.1f} (+/- 0.2).
+10. Must generate a 10 minute task for calculus and trignometery formula revison everyday irrespective of mood.
 
 ## GUIDANCE
 - Tasks 30-90 min each; 10-min break after every 2 tasks.

@@ -1,3 +1,4 @@
+
 {% load static %}
 <!DOCTYPE html>
 <html lang="en">
@@ -59,13 +60,24 @@
         <main class="main-content">
             <header class="main-header">
                 <div>
-                    <h1><span class="header-icon">🏆</span>Global Leaderboard</h1>
-                    <p class="header-subtitle">Weekly performance rankings</p>
+                    <h1><span class="header-icon">🏆</span> Leaderboard</h1>
+                </br>
+                    <p class="header-subtitle">See how your consistency stacks up</p>
                 </div>
                 <div class="header-actions">
                     <span class="date">{{ today|date:"l, F j, Y" }}</span>
                 </div>
             </header>
+
+            <div class="period-tabs" id="period-tabs">
+                <button class="period-tab active" data-mode="weekly" data-offset="0">This Week</button>
+                <button class="period-tab" data-mode="weekly" data-offset="1">Last Week</button>
+                <button class="period-tab" data-mode="weekly" data-offset="2">2 Weeks Ago</button>
+                <button class="period-tab" data-mode="weekly" data-offset="3">3 Weeks Ago</button>
+                <button class="period-tab period-tab-monthly" data-mode="monthly">
+                    <i class="fas fa-calendar-alt"></i> Monthly
+                </button>
+            </div>
 
             <div id="leaderboard-container">
                 <div class="leaderboard-loader">
@@ -76,138 +88,495 @@
         </main>
     </div>
 
-    <style>
-        .leaderboard-loader {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            min-height: 400px;
-            color: var(--gray);
-        }
-        .leaderboard-loader .spinner {
-            width: 40px;
-            height: 40px;
-            border: 3px solid var(--border-soft);
-            border-top: 3px solid var(--primary);
-            border-radius: 50%;
-            animation: spin 1s linear infinite;
-            margin-bottom: 1rem;
-        }
-        @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-        }
-    </style>
-
     <script>
-        document.addEventListener('DOMContentLoaded', function() {
-        fetchLeaderboard();
-    });
-
-    function fetchLeaderboard() {
+    (function () {
         const container = document.getElementById('leaderboard-container');
-        
-        fetch('/api/leaderboard/')
-            .then(response => response.json())
-            .then(data => {
-                if (data.status === 'success') {
-                    renderLeaderboard(data);
-                } else {
-                    container.innerHTML = `
-                        <div class="empty-state">
-                            <i class="fas fa-trophy" style="font-size: 3rem; opacity: 0.3;"></i>
-                            <p style="color: var(--gray);">${data.message || 'Failed to load leaderboard'}</p>
-                        </div>
-                    `;
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                container.innerHTML = `
-                    <div class="empty-state">
-                        <i class="fas fa-exclamation-triangle" style="font-size: 3rem; opacity: 0.3;"></i>
-                        <p style="color: var(--gray);">Error loading leaderboard. Please try again.</p>
-                    </div>
-                `;
+        const tabs = document.querySelectorAll('.period-tab');
+        let currentMode = 'weekly';
+        let currentOffset = 0;
+
+        tabs.forEach(tab => {
+            tab.addEventListener('click', () => {
+                tabs.forEach(t => t.classList.remove('active'));
+                tab.classList.add('active');
+                currentMode = tab.dataset.mode;
+                currentOffset = tab.dataset.offset ? parseInt(tab.dataset.offset, 10) : 0;
+                fetchLeaderboard();
             });
-    }
+        });
+
+        document.addEventListener('DOMContentLoaded', fetchLeaderboard);
+
+        function fetchLeaderboard() {
+            container.innerHTML = `
+                <div class="leaderboard-loader">
+                    <div class="spinner"></div>
+                    <p>Loading leaderboard...</p>
+                </div>
+            `;
+
+            const url = currentMode === 'monthly'
+                ? '/api/leaderboard/monthly/'
+                : `/api/leaderboard/?week_offset=${currentOffset}`;
+
+            fetch(url)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        renderLeaderboard(data);
+                    } else {
+                        renderEmpty(data.message || 'Failed to load leaderboard');
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    renderEmpty('Error loading leaderboard. Please try again.');
+                });
+        }
+
+        function renderEmpty(message) {
+            container.innerHTML = `
+                <div class="empty-state">
+                    <i class="fas fa-trophy"></i>
+                    <p>${escapeHtml(message)}</p>
+                </div>
+            `;
+        }
 
         function renderLeaderboard(data) {
-            const container = document.getElementById('leaderboard-container');
-            
-            const rankEmojis = ['🥇', '🥈', '🥉'];
-            
-            let html = `
-                <div class="leaderboard-header">
-                    <div class="week-info">
-                        <span class="week-label">Week of ${formatDate(data.week.start)} - ${formatDate(data.week.end)}</span>
-                        <span class="total-users">${data.total_users} users</span>
-                    </div>
-                </div>
-                
-                <div class="leaderboard-list">
-            `;
-            
-            data.leaderboard.forEach((entry, index) => {
-                const rankDisplay = index < 3 ? rankEmojis[index] : `#${entry.rank}`;
-                const rankClass = index < 3 ? `rank-${index + 1}` : '';
-                
-                html += `
-                    <div class="leaderboard-item ${rankClass}">
-                        <div class="rank-badge">${rankDisplay}</div>
-                        <div class="user-info">
-                            <div class="user-avatar-small">
-                                ${entry.user.name.charAt(0).toUpperCase()}
-                            </div>
-                            <span class="user-name">${entry.user.name}</span>
-                        </div>
-                        <div class="user-metrics">
-                            <span class="metric">
-                                <i class="fas fa-check-circle" style="color: #4CAF50;"></i>
-                                ${entry.metrics.completion}%
-                            </span>
-                            <span class="metric">
-                                <i class="fas fa-fire" style="color: #FF6584;"></i>
-                                ${entry.metrics.streak}d
-                            </span>
-                            <span class="metric">
-                                <i class="fas fa-tasks" style="color: #6C63FF;"></i>
-                                ${entry.metrics.tasks}
-                            </span>
-                            <span class="metric">
-                                <i class="fas fa-clock" style="color: #FFA94D;"></i>
-                                ${entry.metrics.hours}h
-                            </span>
-                        </div>
-                        <div class="user-score">${entry.score} pts</div>
-                    </div>
-                `;
-            });
-            
-            html += `
-                </div>
-            `;
-            
-            // Current user's position
-            if (data.current_user && data.current_user.rank) {
-                const rankEmoji = data.current_user.rank <= 3 ? rankEmojis[data.current_user.rank - 1] : `#${data.current_user.rank}`;
-                html += `
-                    <div class="current-user-card">
-                        <div class="rank-badge">${rankEmoji}</div>
-                        <span class="user-name">You</span>
-                        <span class="user-score">${data.current_user.score || '--'} pts</span>
-                    </div>
-                `;
-            }
-            
-            container.innerHTML = html;
+    // Get top 25 users
+    const allUsers = data.leaderboard || [];
+    const top25 = allUsers.slice(0, 25);
+    const currentUser = data.current_user;
+    const currentUserId = currentUser ? currentUser.id : null;
+    
+    // Find current user's entry
+    let currentUserEntry = null;
+    let isInTop25 = false;
+    
+    if (currentUserId) {
+        const found = allUsers.find(e => e.user.id === currentUserId);
+        if (found) {
+            currentUserEntry = found;
+            // Check if user is in top 25
+            isInTop25 = top25.some(e => e.user.id === currentUserId);
         }
+    }
+
+    let periodLabel;
+    if (data.is_monthly) {
+        periodLabel = `Last ${data.period.weeks} Weeks · ${formatDate(data.period.start)} - ${formatDate(data.period.end)}`;
+    } else {
+        periodLabel = `${data.week_label} · ${formatDate(data.week.start)} - ${formatDate(data.week.end)}`;
+    }
+
+    let html = `
+        <div class="leaderboard-header">
+            <div class="week-info">
+                <span class="week-label">${periodLabel}</span>
+                <span class="total-users">${data.total_users || 0} users</span>
+            </div>
+        </div>
+    `;
+
+    // Top 3 Podium - Clean & Simple
+    const top3 = top25.slice(0, 3);
+    if (top3.length > 0) {
+        html += renderSimplePodium(top3);
+    }
+
+    // Current User Highlight (always shown, even if in top 25)
+    if (currentUserEntry) {
+        html += renderCurrentUserHighlight(currentUserEntry);
+    } else if (currentUser) {
+        // User exists but has no rank yet
+        const userName = currentUser.name || 'User';
+        html += `
+            <div class="current-user-highlight unranked">
+                <div class="current-user-highlight-left">
+                    <span class="current-user-rank">—</span>
+                    <div class="current-user-avatar">
+                        ${escapeHtml(userName.charAt(0).toUpperCase())}
+                    </div>
+                    <div>
+                        <span class="current-user-name">${escapeHtml(userName)}</span>
+                        <span class="current-user-badge">You</span>
+                    </div>
+                </div>
+                <div class="current-user-highlight-right">
+                    <span style="color: var(--text-muted); font-size: 0.8rem;">
+                        <i class="fas fa-hourglass-start"></i> Complete a task to get ranked!
+                    </span>
+                </div>
+            </div>
+        `;
+    }
+
+    // Separator
+    html += `<div class="leaderboard-separator">Top 25</div>`;
+
+    // Scrollable table for top 25 (showing #4 to #25)
+    html += `<div class="leaderboard-scroll-wrapper">`;
+    html += `<div class="leaderboard-list">`;
+
+    // Show from #4 to #25
+    const remaining = top25.slice(0);
+    
+    if (remaining.length === 0) {
+        html += `
+            <div class="empty-state" style="padding: 2rem; border: none;">
+                <p style="color: var(--text-muted);">No more users to show</p>
+            </div>
+        `;
+    } else {
+        remaining.forEach((entry, index) => {
+            const rank = index +1;
+            const isCurrentUser = currentUserId && entry.user.id === currentUserId;
+            const rankClass = rank <= 3 ? `rank-${rank}` : '';
+            const currentClass = isCurrentUser ? 'current-user' : '';
+            html += renderRow(entry, `#${rank}`, rankClass, currentClass, data.is_monthly, isCurrentUser);
+        });
+    }
+
+    html += `</div></div>`;
+
+    container.innerHTML = html;
+}
+
+function renderRow(entry, rankDisplay, rankClass, currentClass, isMonthly, isCurrentUser) {
+    const m = entry.metrics || {};
+    const userName = entry.user ? (entry.user.name || 'User') : 'User';
+    
+    const extraMetric = isMonthly
+        ? `<span class="metric"><i class="fas fa-calendar-week"></i>${m.weeks_active || 0}/4 wks</span>`
+        : `<span class="metric"><i class="fas fa-bolt"></i>${m.consistency || 0}%</span>`;
+
+    const youLabel = isCurrentUser ? `<span class="current-user-label">You</span>` : '';
+
+    return `
+        <div class="leaderboard-item ${rankClass} ${currentClass}">
+            <div class="rank-badge">${rankDisplay}</div>
+            <div class="user-info">
+                <div class="user-avatar-small">
+                    ${entry.user && entry.user.avatar
+                        ? `<img src="${entry.user.avatar}" alt="${escapeHtml(userName)}">`
+                        : escapeHtml(userName.charAt(0).toUpperCase())}
+                </div>
+                <span class="user-name">${escapeHtml(userName)}</span>
+                ${youLabel}
+            </div>
+            <div class="user-metrics">
+                <span class="metric">
+                    <i class="fas fa-check-circle"></i>
+                    ${m.completion || 0}%
+                </span>
+                <span class="metric">
+                    <i class="fas fa-fire"></i>
+                    ${m.streak || 0}d
+                </span>
+                <span class="metric">
+                    <i class="fas fa-tasks"></i>
+                    ${m.tasks || 0}
+                </span>
+                <span class="metric">
+                    <i class="fas fa-clock"></i>
+                    ${m.hours || 0}h
+                </span>
+                ${extraMetric}
+            </div>
+            <div class="user-score">${entry.score || 0} pts</div>
+        </div>
+    `;
+}
+
+function renderCurrentUserHighlight(entry) {
+    const rankDisplay = entry.rank ? `#${entry.rank}` : '—';
+    const m = entry.metrics || {};
+    const userName = entry.user ? (entry.user.name || 'User') : 'User';
+
+    return `
+        <div class="current-user-highlight">
+            <div class="current-user-highlight-left">
+                <span class="current-user-rank">${rankDisplay}</span>
+                <div class="current-user-avatar">
+                    ${entry.user && entry.user.avatar
+                        ? `<img src="${entry.user.avatar}" alt="${escapeHtml(userName)}">`
+                        : escapeHtml(userName.charAt(0).toUpperCase())}
+                </div>
+                <div>
+                    <span class="current-user-name">${escapeHtml(userName)}</span>
+                    <span class="current-user-badge">You</span>
+                </div>
+            </div>
+            <div class="current-user-highlight-right">
+                <span class="metric">
+                    <i class="fas fa-check-circle"></i>
+                    ${m.completion || 0}%
+                </span>
+                <span class="metric">
+                    <i class="fas fa-fire"></i>
+                    ${m.streak || 0}d
+                </span>
+                <span class="metric">
+                    <i class="fas fa-tasks"></i>
+                    ${m.tasks || 0}
+                </span>
+                <span class="metric">
+                    <i class="fas fa-clock"></i>
+                    ${m.hours || 0}h
+                </span>
+                <span class="current-user-score">${entry.score || 0} pts</span>
+            </div>
+        </div>
+    `;
+}
+
+function renderSimplePodium(top3) {
+    const medals = ['🥇', '🥈', '🥉'];
+    const positions = [
+        { class: 'first', order: 0 },
+        { class: 'second', order: 1 },
+        { class: 'third', order: 2 }
+    ];
+
+    let html = `<div class="podium-simple">`;
+    
+    positions.forEach(pos => {
+        const entry = top3[pos.order];
+        if (entry) {
+            const userName = entry.user ? (entry.user.name || 'User') : 'User';
+            html += `
+                <div class="podium-simple-item podium-${pos.class}">
+                    <div class="podium-simple-medal">${medals[pos.order]}</div>
+                    <div class="podium-simple-avatar">
+                        ${entry.user && entry.user.avatar
+                            ? `<img src="${entry.user.avatar}" alt="${escapeHtml(userName)}">`
+                            : escapeHtml(userName.charAt(0).toUpperCase())}
+                    </div>
+                    <div class="podium-simple-name">${escapeHtml(userName)}</div>
+                    <div class="podium-simple-score">${entry.score || 0} pts</div>
+                    <div class="podium-simple-bar podium-bar-${pos.class}"></div>
+                </div>
+            `;
+        }
+    });
+
+    html += `</div>`;
+    return html;
+}
 
         function formatDate(dateStr) {
             const date = new Date(dateStr + 'T00:00:00');
             return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
         }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str == null ? '' : String(str);
+            return div.innerHTML;
+        }
+    })();
     </script>
+   <!-- ============================================================
+     PLAN GENERATION STATUS POLLER - Stops when plan is ready
+     ============================================================ -->
+{% if user.is_authenticated %}
+<script>
+(function() {
+    let toastShown = false;
+    let pollInterval = null;
+    let planGenerating = false;
+    let stopPolling = false;
+    let pollCount = 0;
+
+    function showToastGlobal(message, type) {
+        type = type || 'info';
+        let container = document.getElementById('toastContainer');
+        if (!container) {
+            container = document.createElement('div');
+            container.id = 'toastContainer';
+            container.style.cssText = 'position: fixed; top: 20px; right: 20px; z-index: 999999; display: flex; flex-direction: column; gap: 0.5rem; pointer-events: none; max-width: 420px;';
+            document.body.appendChild(container);
+        }
+        
+        const toast = document.createElement('div');
+        const colors = {
+            success: '#4CAF50',
+            error: '#FF6B6B',
+            warning: '#FFA94D',
+            info: '#6C63FF'
+        };
+
+        toast.style.cssText = `
+            background: ${colors[type] || colors.info};
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 8px;
+            margin-top: 0.5rem;
+            font-size: 0.9rem;
+            font-weight: 500;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+            animation: slideIn 0.3s ease;
+            width: fit-content;
+            max-width: 90%;
+            pointer-events: auto;
+        `;
+
+        toast.textContent = message;
+        container.appendChild(toast);
+
+        setTimeout(() => {
+            toast.style.opacity = '0';
+            toast.style.transform = 'translateY(20px) scale(0.95)';
+            toast.style.transition = 'all 0.3s ease';
+            setTimeout(() => toast.remove(), 300);
+        }, 6000);
+    }
+
+    function pollPlanStatus() {
+        // ✅ Stop polling if flag is set
+        if (stopPolling) {
+            if (pollInterval) {
+                clearInterval(pollInterval);
+                pollInterval = null;
+                console.log('✅ Poller stopped (stopPolling flag set)');
+            }
+            return;
+        }
+
+        pollCount++;
+        console.log(`🔄 Poll #${pollCount} - Checking plan status...`);
+
+        fetch('/api/plan-generation-status/', {
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        })
+        .then(response => response.json())
+        .then(data => {
+            console.log('📊 Plan status response:', data);
+            
+            // ✅ STOP POLLING if plan is IDLE (no plan exists)
+            if (data.generation_status === 'IDLE') {
+                console.log('✅ No plan in progress, stopping polling');
+                stopPolling = true;
+                if (pollInterval) {
+                    clearInterval(pollInterval);
+                    pollInterval = null;
+                }
+                return;
+            }
+
+            // If plan is generating, keep polling
+            if (data.generation_status === 'GENERATING') {
+                planGenerating = true;
+                console.log('⏳ Plan is generating... waiting for completion');
+                return;
+            }
+            
+            // ✅ PLAN IS COMPLETED
+            if (data.generation_status === 'COMPLETED') {
+                // If toast not shown yet and should be shown
+                if (data.show_toast && data.message && !toastShown) {
+                    toastShown = true;
+                    console.log('🎉 Plan completed! Showing toast...');
+                    showToastGlobal(data.message, 'success');
+                    
+                    // ✅ Stop polling after toast is shown
+                    stopPolling = true;
+                    if (pollInterval) {
+                        clearInterval(pollInterval);
+                        pollInterval = null;
+                    }
+                    console.log('✅ Poller stopped (toast shown)');
+                    
+                    // Reload page after user sees the toast
+                    setTimeout(function() {
+                        const currentPath = window.location.pathname;
+                        if (currentPath.includes('/dashboard/') || 
+                            currentPath.includes('/plans/') || 
+                            currentPath.includes('/progress/') || 
+                            currentPath.includes('/stats/') ||
+                            currentPath === '/') {
+                            console.log('🔄 Reloading page to show plan...');
+                            window.location.reload();
+                        }
+                    }, 3000);
+                } else {
+                    // ✅ Plan is completed but toast already shown - stop polling
+                    console.log('✅ Plan already completed and toast shown, stopping polling');
+                    stopPolling = true;
+                    if (pollInterval) {
+                        clearInterval(pollInterval);
+                        pollInterval = null;
+                    }
+                }
+                return;
+            }
+            
+            // If generation failed, show error and stop polling
+            if (data.generation_status === 'FAILED') {
+                if (!toastShown) {
+                    toastShown = true;
+                    showToastGlobal('❌ Plan generation failed. Please try again.', 'error');
+                }
+                console.log('❌ Plan generation failed, stopping polling');
+                stopPolling = true;
+                if (pollInterval) {
+                    clearInterval(pollInterval);
+                    pollInterval = null;
+                }
+            }
+        })
+        .catch(error => {
+            console.error('❌ Plan status poll error:', error);
+        });
+    }
+
+    // ✅ Start polling when page loads
+    document.addEventListener('DOMContentLoaded', function() {
+        console.log('🔍 Starting plan generation status poller...');
+        // Poll every 10 seconds
+        pollInterval = setInterval(pollPlanStatus, 10000);
+        // Also poll immediately on page load
+        setTimeout(pollPlanStatus, 1000);
+    });
+
+    // ✅ Clean up on page unload
+    window.addEventListener('beforeunload', function() {
+        if (pollInterval) {
+            clearInterval(pollInterval);
+            pollInterval = null;
+            console.log('🧹 Poller cleaned up');
+        }
+    });
+
+    // ✅ Check when page becomes visible again
+    document.addEventListener('visibilitychange', function() {
+        if (!document.hidden && !stopPolling) {
+            console.log('👁️ Page became visible, checking plan status...');
+            pollPlanStatus();
+        }
+    });
+
+    // ✅ Expose functions globally
+    window.showToastGlobal = showToastGlobal;
+
+})();
+</script>
+
+<style>
+@keyframes slideIn {
+    from {
+        opacity: 0;
+        transform: translateY(20px) scale(0.95);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+</style>
+{% endif %}
 </body>
 </html>
