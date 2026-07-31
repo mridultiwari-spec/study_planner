@@ -310,9 +310,7 @@ def handle_daily_history(request):
         create_or_update_daily_history(profile, today_plan, effective_today)
 
 
-# ============================================================
-# REGISTRATION & AUTHENTICATION VIEWS
-# ============================================================
+
 
 class RegisterView(View):
     """
@@ -421,9 +419,7 @@ def custom_logout(request):
     return redirect('myapp:landing')
 
 
-# ============================================================
-# PROFILE VIEWS
-# ============================================================
+
 
 @login_required
 def profile_view(request):
@@ -694,7 +690,7 @@ def progress_view(request):
     }
 
     mood_emoji_map = {
-        'Energetic': '😊',
+        'ENERGETIC': '😊',
         'FOCUSED': '🎯',
         'NEUTRAL': '😐',
         'TIRED': '😴',
@@ -896,7 +892,8 @@ def plans_view(request):
     year = real_today.year
     month = real_today.month
 
-    cal = calendar.monthcalendar(year, month)
+    #cal = calendar.monthcalendar(year, month)
+    cal = calendar.Calendar(firstweekday=6).monthdayscalendar(year, month)
 
     activity_levels = {}
     previous_plans = Plan.objects.filter(
@@ -929,7 +926,7 @@ def plans_view(request):
             else:
                 date_obj = datetime(year, month, day).date()
 
-                if date_obj > real_today:
+                if date_obj > effective_today:
                     css_class = 'upcoming'
                 else:
                     level = activity_levels.get(day, 0)
@@ -1047,7 +1044,7 @@ def get_date_history_api(request):
                 'STRESSED': 'Stressed',
             }
             mood_emoji_map = {
-                'Energetic': '😊',
+                'ENERGETIC': '😊',
                 'FOCUSED': '🎯',
                 'NEUTRAL': '😐',
                 'TIRED': '😴',
@@ -1172,8 +1169,8 @@ def calculate_hours_api(request):
         base_hours = float(profile.study_hours or 4.0)
 
         mood_multiplier = {
-            'ENERGETIC': 1.2,
-            'FOCUSED': 1.4,
+            'ENERGETIC': 1.5,
+            'FOCUSED': 1.3,
             'NEUTRAL': 1.0,
             'TIRED': 0.6,
             'STRESSED': 0.7,
@@ -1186,7 +1183,7 @@ def calculate_hours_api(request):
         adjusted = base_hours * mood_factor * energy_factor
         adjusted_hours = round(max(2.0, min(10.0, adjusted)), 1)
 
-        # Check remaining hours before cutover (4:00 AM)
+        
         now = timezone.localtime()
         cutover = now.replace(hour=CUTOVER_HOUR, minute=0, second=0, microsecond=0)
         
@@ -1447,8 +1444,7 @@ def generate_plan_api(request, regeneration_reason=None):
         if not plan.total_study_hours or plan.total_study_hours <= 0:
             return JsonResponse({'status': 'error', 'message': 'No study hours set. Please save your mood first.'})
 
-        # Avoid double-starting generation (e.g. a double click, or a
-        # regenerate call racing an in-flight generate call).
+        
         if plan.generation_status == 'GENERATING':
             return JsonResponse({
                 'status': 'success',
@@ -1465,8 +1461,6 @@ def generate_plan_api(request, regeneration_reason=None):
         remaining_hours = total_hours - completed_hours
 
         if remaining_hours <= 0.1:
-            # Nothing left to generate - this is instant, no need to go
-            # through the background path at all.
             plan.status = PlanStatusChoices.COMPLETED
             plan.save()
             create_or_update_daily_history(profile, plan, today)
@@ -1477,9 +1471,7 @@ def generate_plan_api(request, regeneration_reason=None):
                 'is_complete': True
             })
 
-        # Mark generation as started and hand the slow work off to a
-        # background thread. `notified=False` means the "plan ready" toast
-        # hasn't been shown yet for this generation cycle.
+        
         plan.generation_status = 'GENERATING'
         plan.generation_started_at = timezone.now()
         plan.generation_completed_at = None
@@ -2117,18 +2109,16 @@ def update_weekly_leaderboard(week_start=None):
     from django.db import transaction
     
     with transaction.atomic():
-        # Mark all existing entries for this week as inactive first
-        # This handles the case where a user might have been active but now isn't
         WeeklyLeaderboardCache.objects.filter(
             week_start=week_start
         ).update(is_active=False)
         
-        # Update or create each entry
+        
         for rank, entry in enumerate(leaderboard_entries, 1):
             metrics = entry['metrics']
             scores = entry['scores']
+
             
-            # Use update_or_create to handle the unique constraint
             cache_entry, created = WeeklyLeaderboardCache.objects.update_or_create(
                 user=entry['profile'],
                 week_start=week_start,
@@ -2165,7 +2155,7 @@ def update_leaderboard_for_user(profile, week_start):
     if not scores:
         return
     
-    # Use update_or_create to handle duplicates
+    
     entry, created = WeeklyLeaderboardCache.objects.update_or_create(
         user=profile,
         week_start=week_start,
@@ -2223,14 +2213,14 @@ def get_leaderboard_data(week_start=None, limit=100):
         is_active=True
     ).select_related('user', 'user__user').order_by('rank')[:limit]
     
-    # Prefetch current_streak from UserProfile for each entry
+    
     user_ids = [entry.user.user.id for entry in entries]
     from django.contrib.auth import get_user_model
     CustomUser = get_user_model()
     users_with_profiles = CustomUser.objects.filter(id__in=user_ids).select_related('profile')
     profile_map = {u.id: u.profile for u in users_with_profiles}
     
-    # Add streak to each entry
+    
     for entry in entries:
         user_id = entry.user.user.id
         if user_id in profile_map:
@@ -2303,7 +2293,7 @@ def get_monthly_leaderboard_data(weeks=4, limit=100):
         })
         bucket['completion_sum'] += float(e.avg_completion)
         bucket['weeks_counted'] += 1
-        # Use streak from UserProfile
+        
         user_streak = e.user.current_streak if hasattr(e.user, 'current_streak') else 0
         bucket['best_streak'] = max(bucket['best_streak'], user_streak)
         bucket['total_tasks'] += e.total_tasks
@@ -2365,39 +2355,47 @@ def leaderboard_api(request):
             'status': 'error',
             'message': 'Profile not found.'
         }, status=404)
-    
+
+    try:
+        week_offset = int(request.GET.get('week_offset', 0))
+    except (TypeError, ValueError):
+        week_offset = 0
+    week_offset = max(0, week_offset)
+
     effective_today = get_effective_today()
-    week_start = get_week_start_for_leaderboard(effective_today)
+    current_week_start = get_week_start_for_leaderboard(effective_today)
+    week_start = current_week_start - timedelta(weeks=week_offset)
     week_end = week_start + timedelta(days=6)
-    
+
     cache_exists = WeeklyLeaderboardCache.objects.filter(
         week_start=week_start,
         is_active=True
     ).exists()
-    
+
     if not cache_exists:
         update_weekly_leaderboard(week_start)
-    
+
     entries = get_leaderboard_data(week_start)
-    
+
     current_user_rank = get_user_rank(profile, week_start)
     current_user_score = None
-    
+
     current_entry = WeeklyLeaderboardCache.objects.filter(
         user=profile,
         week_start=week_start,
         is_active=True
     ).first()
-    
+
     if current_entry:
         current_user_score = round(current_entry.final_score, 2)
-    
+
+    current_user_name = profile.full_name or profile.user.email
+
     leaderboard_data = []
     for entry in entries:
         user_profile = entry.user
-        # Get streak from UserProfile
         user_streak = user_profile.current_streak if hasattr(user_profile, 'current_streak') else 0
-        
+
         leaderboard_data.append({
             'rank': entry.rank,
             'user': {
@@ -2415,15 +2413,18 @@ def leaderboard_api(request):
                 'perfect_days': entry.perfect_days,
             }
         })
-    
+
     return JsonResponse({
         'status': 'success',
+        'week_label': get_week_label(week_offset),
         'week': {
             'start': week_start.isoformat(),
             'end': week_end.isoformat(),
         },
         'leaderboard': leaderboard_data,
         'current_user': {
+            'id': profile.user.id,
+            'name': current_user_name,
             'rank': current_user_rank if current_user_rank else None,
             'score': current_user_score,
         },

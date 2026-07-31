@@ -110,7 +110,7 @@ class DashboardView(TemplateView):
             }
 
             mood_emoji_map = {
-                'Energetic': '😊',
+                'ENERGETIC': '😊',
                 'FOCUSED': '🎯',
                 'NEUTRAL': '😐',
                 'TIRED': '😴',
@@ -118,7 +118,7 @@ class DashboardView(TemplateView):
             }
 
             mood_subtext_map = {
-                'Energetic': 'Great day to study!',
+                'ENERGETIC': 'Great day to study!',
                 'FOCUSED': 'In the zone!',
                 'NEUTRAL': 'Balanced and steady',
                 'TIRED': 'Rest when needed',
@@ -138,7 +138,7 @@ class DashboardView(TemplateView):
                 energy_level = today_plan.energy_level or 3
 
             mood_choices = [
-                {'value': 'Energetic', 'label': 'Energetic', 'emoji': '😊'},
+                {'value': 'ENERGETIC', 'label': 'Energetic', 'emoji': '😊'},
                 {'value': 'FOCUSED', 'label': 'Focused', 'emoji': '🎯'},
                 {'value': 'NEUTRAL', 'label': 'Neutral', 'emoji': '😐'},
                 {'value': 'TIRED', 'label': 'Tired', 'emoji': '😴'},

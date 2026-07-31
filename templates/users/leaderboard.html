@@ -377,9 +377,6 @@ function renderSimplePodium(top3) {
         }
     })();
     </script>
-   <!-- ============================================================
-     PLAN GENERATION STATUS POLLER - Stops when plan is ready
-     ============================================================ -->
 {% if user.is_authenticated %}
 <script>
 (function() {
@@ -434,7 +431,6 @@ function renderSimplePodium(top3) {
     }
 
     function pollPlanStatus() {
-        // ✅ Stop polling if flag is set
         if (stopPolling) {
             if (pollInterval) {
                 clearInterval(pollInterval);
@@ -559,7 +555,6 @@ function renderSimplePodium(top3) {
         }
     });
 
-    // ✅ Expose functions globally
     window.showToastGlobal = showToastGlobal;
 
 })();
