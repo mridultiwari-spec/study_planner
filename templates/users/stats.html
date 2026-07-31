@@ -39,6 +39,10 @@
                     <i class="fas fa-gauge-high"></i>
                     <span>Stats</span>
                 </a>
+                <a href="{% url 'users:leaderboard' %}" class="nav-item">
+                    <i class="fas fa-trophy"></i>
+                    <span>Leaderboard</span>
+                </a>
             </nav>
             <div class="sidebar-footer">
                 <a href="{% url 'users:profile' %}" class="nav-item">
@@ -60,8 +64,9 @@
         <main class="main-content">
             <header class="main-header stats-page-header">
                 <div>
-                    <span class="eyebrow">Study Analytics</span>
+                    <span class="eyebrow"> <i class="fas fa-gauge-high"></i> Study Analytics</span>
                     <h1>Your Stats</h1>
+                </br>
                     <p class="header-subtitle">A read-out of your pace, patterns, and what's ahead</p>
                 </div>
                 <div class="header-actions">
@@ -500,6 +505,207 @@
         console.log('%c📊 MyApp - Stats', 'font-size: 20px; font-weight: bold; color: #6C63FF;');
         console.log('%cTrack your study journey!', 'font-size: 14px; color: #6B6B8A;');
     </script>
+   <!-- ============================================================
+     PLAN GENERATION STATUS POLLER - Stops when plan is ready
+     ============================================================ -->
+{% if user.is_authenticated %}
+<script>
+(function() {
+    let toastShown = false;
+    let pollInterval = null;
+    let planGenerating = false;
+    let stopPolling = false;
+    let pollCount = 0;
+
+    function showToastGlobal(message, type) {
+        type = type || 'info';
+        let container = document.getElementById('toastContainer');
+        if (!container) {
+            container = document.createElement('div');
+            container.id = 'toastContainer';
+            container.style.cssText = 'position: fixed; top: 20px; right: 20px; z-index: 999999; display: flex; flex-direction: column; gap: 0.5rem; pointer-events: none; max-width: 420px;';
+            document.body.appendChild(container);
+        }
+        
+        const toast = document.createElement('div');
+        const colors = {
+            success: '#4CAF50',
+            error: '#FF6B6B',
+            warning: '#FFA94D',
+            info: '#6C63FF'
+        };
+
+        toast.style.cssText = `
+            background: ${colors[type] || colors.info};
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 8px;
+            margin-top: 0.5rem;
+            font-size: 0.9rem;
+            font-weight: 500;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+            animation: slideIn 0.3s ease;
+            width: fit-content;
+            max-width: 90%;
+            pointer-events: auto;
+        `;
+
+        toast.textContent = message;
+        container.appendChild(toast);
+
+        setTimeout(() => {
+            toast.style.opacity = '0';
+            toast.style.transform = 'translateY(20px) scale(0.95)';
+            toast.style.transition = 'all 0.3s ease';
+            setTimeout(() => toast.remove(), 300);
+        }, 6000);
+    }
+
+    function pollPlanStatus() {
+        // ✅ Stop polling if flag is set
+        if (stopPolling) {
+            if (pollInterval) {
+                clearInterval(pollInterval);
+                pollInterval = null;
+                console.log('✅ Poller stopped (stopPolling flag set)');
+            }
+            return;
+        }
+
+        pollCount++;
+        console.log(`🔄 Poll #${pollCount} - Checking plan status...`);
+
+        fetch('/api/plan-generation-status/', {
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        })
+        .then(response => response.json())
+        .then(data => {
+            console.log('📊 Plan status response:', data);
+            
+            // ✅ STOP POLLING if plan is IDLE (no plan exists)
+            if (data.generation_status === 'IDLE') {
+                console.log('✅ No plan in progress, stopping polling');
+                stopPolling = true;
+                if (pollInterval) {
+                    clearInterval(pollInterval);
+                    pollInterval = null;
+                }
+                return;
+            }
+
+            // If plan is generating, keep polling
+            if (data.generation_status === 'GENERATING') {
+                planGenerating = true;
+                console.log('⏳ Plan is generating... waiting for completion');
+                return;
+            }
+            
+            // ✅ PLAN IS COMPLETED
+            if (data.generation_status === 'COMPLETED') {
+                // If toast not shown yet and should be shown
+                if (data.show_toast && data.message && !toastShown) {
+                    toastShown = true;
+                    console.log('🎉 Plan completed! Showing toast...');
+                    showToastGlobal(data.message, 'success');
+                    
+                    // ✅ Stop polling after toast is shown
+                    stopPolling = true;
+                    if (pollInterval) {
+                        clearInterval(pollInterval);
+                        pollInterval = null;
+                    }
+                    console.log('✅ Poller stopped (toast shown)');
+                    
+                    // Reload page after user sees the toast
+                    setTimeout(function() {
+                        const currentPath = window.location.pathname;
+                        if (currentPath.includes('/dashboard/') || 
+                            currentPath.includes('/plans/') || 
+                            currentPath.includes('/progress/') || 
+                            currentPath.includes('/stats/') ||
+                            currentPath === '/') {
+                            console.log('🔄 Reloading page to show plan...');
+                            window.location.reload();
+                        }
+                    }, 3000);
+                } else {
+                    // ✅ Plan is completed but toast already shown - stop polling
+                    console.log('✅ Plan already completed and toast shown, stopping polling');
+                    stopPolling = true;
+                    if (pollInterval) {
+                        clearInterval(pollInterval);
+                        pollInterval = null;
+                    }
+                }
+                return;
+            }
+            
+            // If generation failed, show error and stop polling
+            if (data.generation_status === 'FAILED') {
+                if (!toastShown) {
+                    toastShown = true;
+                    showToastGlobal('❌ Plan generation failed. Please try again.', 'error');
+                }
+                console.log('❌ Plan generation failed, stopping polling');
+                stopPolling = true;
+                if (pollInterval) {
+                    clearInterval(pollInterval);
+                    pollInterval = null;
+                }
+            }
+        })
+        .catch(error => {
+            console.error('❌ Plan status poll error:', error);
+        });
+    }
+
+    // ✅ Start polling when page loads
+    document.addEventListener('DOMContentLoaded', function() {
+        console.log('🔍 Starting plan generation status poller...');
+        // Poll every 10 seconds
+        pollInterval = setInterval(pollPlanStatus, 10000);
+        // Also poll immediately on page load
+        setTimeout(pollPlanStatus, 1000);
+    });
+
+    // ✅ Clean up on page unload
+    window.addEventListener('beforeunload', function() {
+        if (pollInterval) {
+            clearInterval(pollInterval);
+            pollInterval = null;
+            console.log('🧹 Poller cleaned up');
+        }
+    });
+
+    // ✅ Check when page becomes visible again
+    document.addEventListener('visibilitychange', function() {
+        if (!document.hidden && !stopPolling) {
+            console.log('👁️ Page became visible, checking plan status...');
+            pollPlanStatus();
+        }
+    });
+
+    // ✅ Expose functions globally
+    window.showToastGlobal = showToastGlobal;
+
+})();
+</script>
+
+<style>
+@keyframes slideIn {
+    from {
+        opacity: 0;
+        transform: translateY(20px) scale(0.95);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+</style>
+{% endif %}
 </body>
 
 </html>

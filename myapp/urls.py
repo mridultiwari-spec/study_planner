@@ -9,4 +9,6 @@ urlpatterns = [
     path('task/<int:task_id>/', views.TaskView.as_view(), name='task'),
     path('set-paused-task/', views.SetPausedTaskView.as_view(), name='set_paused_task'),
     path('remove-paused-task/', views.RemovePausedTaskView.as_view(), name='remove_paused_task'),
+    path('api/task/<int:task_id>/subtopics/', views.get_task_subtopics_api, name='task_subtopics'),
+    path('api/task/backlog/', views.create_backlog_from_subtopics_api, name='task_backlog'),
 ]

@@ -1,8 +1,40 @@
+/* ============================================================
+   TASK PAGE - OVERRIDE DASHBOARD STYLES
+   ============================================================ */
+
+.main-content {
+    margin-left: 0 !important;
+    padding: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    min-height: 100vh !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    background: var(--dark);
+}
+
+.dashboard-container {
+    display: flex;
+    min-height: 100vh;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+}
+
+/* ============================================================
+   TASK CONTAINER - CENTERED
+   ============================================================ */
+
 .task-container {
     display: grid;
     place-items: center;
-    min-height: 100%;
+    min-height: 100vh;
     padding: 2rem 1.25rem;
+    width: 100%;
+    max-width: 100%;
+    margin: 0 auto;
 }
 
 .task-card {
@@ -17,6 +49,7 @@
     display: grid;
     gap: 1.5rem;
     overflow: hidden;
+    margin: 0 auto;
 }
 
 .task-card::before {
@@ -232,13 +265,10 @@
 }
 
 @keyframes pulse-dot {
-
-    0%,
-    100% {
+    0%, 100% {
         opacity: 1;
         transform: scale(1);
     }
-
     50% {
         opacity: 0.5;
         transform: scale(0.8);
@@ -308,6 +338,18 @@
 .btn-timer.reset:hover {
     background: rgba(255, 107, 107, 0.25);
     transform: translateY(-2px);
+}
+
+/* NEW: green "Mark as Complete" button used in the overtime controls */
+.btn-timer.complete {
+    background: linear-gradient(135deg, #4CAF50, #45a049);
+    color: white;
+    box-shadow: 0 4px 15px rgba(76, 175, 80, 0.3);
+}
+
+.btn-timer.complete:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 25px rgba(76, 175, 80, 0.4);
 }
 
 .btn-timer.completed {
@@ -425,7 +467,6 @@
         opacity: 0;
         transform: scale(0.95) translateY(20px);
     }
-
     to {
         opacity: 1;
         transform: scale(1) translateY(0);
@@ -530,7 +571,7 @@
     pointer-events: none;
 }
 
-#toastContainer>div {
+#toastContainer > div {
     pointer-events: auto;
 }
 
@@ -575,5 +616,129 @@
     .modal-box .modal-actions .btn {
         min-width: 100px;
         padding: 0.6rem 1.2rem;
+    }
+}
+
+/* ============================================================
+   NEW MODAL STYLES
+   ============================================================ */
+
+.btn-warning {
+    background: rgba(255, 169, 77, 0.15);
+    color: #FFA94D;
+    border: 1px solid rgba(255, 169, 77, 0.2);
+}
+
+.btn-warning:hover {
+    background: rgba(255, 169, 77, 0.25);
+    transform: translateY(-2px);
+}
+
+.subtopic-checkbox-item {
+    display: flex;
+    align-items: center;
+    padding: 0.6rem 0.8rem;
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: 8px;
+    border: 1px solid var(--border-soft);
+    margin-bottom: 0.5rem;
+    transition: var(--transition);
+}
+
+.subtopic-checkbox-item:hover {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: var(--border-hover);
+}
+
+.subtopic-checkbox-item input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    margin-right: 0.8rem;
+    accent-color: var(--primary);
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.subtopic-checkbox-item label {
+    flex: 1;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    cursor: pointer;
+    color: var(--text-primary);
+    font-size: 0.9rem;
+}
+
+.subtopic-checkbox-item .subtopic-status-badge {
+    font-size: 0.65rem;
+    padding: 0.15rem 0.6rem;
+    border-radius: 50px;
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--gray);
+}
+
+.subtopic-checkbox-item .subtopic-status-badge.completed {
+    background: rgba(76, 175, 80, 0.15);
+    color: #4CAF50;
+}
+
+.subtopic-checkbox-item .subtopic-status-badge.in-progress {
+    background: rgba(255, 169, 77, 0.15);
+    color: #FFA94D;
+}
+
+#subtopic-checkboxes::-webkit-scrollbar {
+    width: 4px;
+}
+
+#subtopic-checkboxes::-webkit-scrollbar-track {
+    background: var(--bg-secondary);
+    border-radius: 10px;
+}
+
+#subtopic-checkboxes::-webkit-scrollbar-thumb {
+    background: rgba(108, 99, 255, 0.3);
+    border-radius: 10px;
+}
+
+/* ============================================================
+   TIMER - OVERDUE / OVERTIME STYLE
+   ============================================================ */
+
+.task-card .task-timer .timer-display.overdue {
+    color: #FF4444 !important;
+    animation: pulse-red 1.5s ease-in-out infinite;
+}
+
+.timer-overdue-warning {
+    display: none;
+    color: #FF4444;
+    font-size: 0.8rem;
+    font-weight: 600;
+    margin-top: 0.3rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    animation: pulse-red 1.5s ease-in-out infinite;
+}
+
+.timer-overdue-warning.show {
+    display: flex;
+}
+
+.timer-overdue-warning i {
+    font-size: 1rem;
+}
+
+.timer-progress .progress-fill.overdue {
+    background: linear-gradient(90deg, #FF4444, #FF6B6B) !important;
+}
+
+@keyframes pulse-red {
+    0%, 100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.6;
     }
 }

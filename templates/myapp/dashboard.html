@@ -64,7 +64,8 @@
             <header class="main-header">
                 <div>
                     <h1>Welcome back, {{ display_name }}! 👋</h1>
-                    <p class="header-subtitle">Ready to crush your study goals today?</p>
+                </br>
+                    <p class="header-subtitle">Ready to crush your study goals today?!</p>
                 </div>
                 <div class="header-actions">
                     <span class="date">{{ now|date:"l, F j, Y" }}</span>
@@ -91,6 +92,7 @@
                         <i class="fas fa-smile"></i>
                     </div>
                     <div class="stat-info">
+                        <p style="font-size: 0.7rem; color: var(--gray);">Current Energy </br></p>
                         <span class="stat-number" style="font-size: 1.5rem; font-weight: 800; color: var(--white);">
                             {% if has_mood %}
                             {{ mood_emoji|default:"😊" }} {{ mood_display|default:"Not Set" }}
@@ -98,17 +100,7 @@
                             Not Set
                             {% endif %}
                         </span>
-                        <span class="stat-label" style="font-size: 0.7rem; color: var(--gray);">Energy Level</span>
-                    </div>
-                    <div class="stat-trend" style="font-size: 0.7rem; color: #4CAF50; margin-top: 0.25rem;">
-                        <i class="fas fa-bolt"></i>
-                        <span>
-                            {% if has_mood %}
-                            {{ energy_level|default:"3" }}/5
-                            {% else %}
-                            --/5
-                            {% endif %}
-                        </span>
+                        
                     </div>
                 </div>
                 <div class="stat-card">
@@ -190,12 +182,10 @@
                                     <div class="task-meta">
                                         <span class="task-subject"><i class="fas fa-book"></i> {{ task.subject }}</span>
                                         <span>•</span>
-                                        <span class="task-hours"><i class="fas fa-clock"></i> {{ task.estimated_hours
-                                            }}h</span>
+                                        <span class="task-hours"><i class="fas fa-clock"></i> {{ task.estimated_hours }}h</span>
                                         {% if task.chapter %}
                                         <span>•</span>
-                                        <span class="task-chapter"><i class="fas fa-bookmark"></i> {{ task.chapter
-                                            }}</span>
+                                        <span class="task-chapter"><i class="fas fa-bookmark"></i> {{ task.chapter }}</span>
                                         {% endif %}
                                     </div>
                                 </div>
@@ -265,10 +255,10 @@
                                 <i class="fas fa-user-circle"></i>
                                 <span class="btn-label">Profile</span>
                             </a>
-                            <button class="quick-access-btn" onclick="showMoodModal()">
-                                <i class="fas fa-smile"></i>
-                                <span class="btn-label">Set Energy</span>
-                            </button>
+                            <a href="{% url 'users:leaderboard' %}" class="quick-access-btn">
+                                <i class="fas fa-trophy"></i>
+                                <span class="btn-label">Leaderboard</span>
+                            </a>
                             <button class="quick-access-btn" onclick="regeneratePlan()">
                                 <i class="fas fa-sync-alt"></i>
                                 <span class="btn-label">Regenerate</span>
@@ -440,9 +430,7 @@
             <div class="modal-icon">🔄</div>
             <div class="modal-title">Regenerate Your Plan</div>
             <div class="modal-message">
-                <p style="margin-bottom: 0.75rem;">Why? <span style="color: var(--gray); font-weight: 400;">(optional,
-                        helps me improve)</span></p>
-
+                <p style="margin-bottom: 0.75rem;">Why? <span style="color: var(--gray); font-weight: 400;">(optional, helps me improve)</span></p>
                 <div class="regenerate-reason-list" id="regenerateReasonList">
                     <label class="reason-radio-option" data-value="CHANGE_ENERGY">
                         <input type="radio" name="regen_reason" value="CHANGE_ENERGY"
@@ -504,7 +492,7 @@
             <div
                 style="width: 60px; height: 60px; border: 4px solid var(--border-soft); border-top: 4px solid var(--primary); border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 1rem;">
             </div>
-            <h3 style="color: var(--white); font-size: 1.2rem; margin-bottom: 0.5rem;">Generating Your Plan</h3>
+            <h3 style="color: var(--white); font-size: 1.2rem; margin-bottom: 0.5rem;">Crafting a study plan to keep your momentum going...</h3>
             <div
                 style="margin-top: 1rem; width: 200px; height: 4px; background: var(--border-soft); border-radius: 4px; overflow: hidden; margin: 0.5rem auto;">
                 <div id="loaderProgress"
@@ -696,7 +684,7 @@
             const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
 
             if (!mood) {
-                showToast('Please select your mood!', 'warning');
+                showToast('Please select your energy!', 'warning');
                 return;
             }
 
@@ -781,58 +769,62 @@
                     cap_reason: capReason || ''
                 })
             })
-                .then(response => response.json())
-                .then(data => {
-                    if (data.status === 'success') {
-                        updateLoaderProgress(30);
-                        closeMoodModal();
-                        return fetch('/plans/generate/', {
-                            method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/json',
-                                'X-CSRFToken': csrfToken
-                            },
-                            body: JSON.stringify({ use_saved_mood: true })
-                        });
-                    } else {
-                        hideLoader();
-                        showToast('❌ ' + data.message, 'error');
-                        btn.innerHTML = originalText;
-                        btn.disabled = false;
-                        throw new Error('Save failed');
-                    }
-                })
-                .then(response => response.json())
-                .then(data => {
-                    updateLoaderProgress(80);
-                    if (data.status === 'success') {
-                        updateLoaderProgress(100);
-                        setTimeout(() => {
-                            hideLoader();
-                            window.location.reload();
-                        }, 800);
-                    } else if (data.is_complete) {
-                        updateLoaderProgress(100);
-                        setTimeout(() => {
-                            hideLoader();
-                            window.location.reload();
-                        }, 800);
-                    } else {
-                        hideLoader();
-                        showToast('❌ ' + data.message, 'error');
-                        btn.innerHTML = originalText;
-                        btn.disabled = false;
-                    }
-                })
-                .catch(error => {
-                    console.error('Error:', error);
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    updateLoaderProgress(30);
+                    closeMoodModal();
+                    return fetch('/plans/generate/', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': csrfToken
+                        },
+                        body: JSON.stringify({ use_saved_mood: true })
+                    });
+                } else {
                     hideLoader();
-                    if (error.message !== 'Save failed') {
-                        showToast('❌ Something went wrong.', 'error');
-                        btn.innerHTML = originalText;
-                        btn.disabled = false;
-                    }
-                });
+                    showToast('❌ ' + data.message, 'error');
+                    btn.innerHTML = originalText;
+                    btn.disabled = false;
+                    throw new Error('Save failed');
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                updateLoaderProgress(80);
+                
+                if (data.generating) {
+                    updateLoaderProgress(100);
+                    
+                    setTimeout(() => {
+                        hideLoader();
+                        showToast('⏳ Your plan is being generated in the background. You will be notified when it\'s ready!', 'info');
+                    }, 8000);
+                    
+                } else if (data.status === 'success' || data.is_complete) {
+                    updateLoaderProgress(100);
+                    setTimeout(() => {
+                        hideLoader();
+                        window.location.reload();
+                    }, 800);
+                    
+                } else {
+                    hideLoader();
+                    showToast('❌ ' + (data.message || 'Something went wrong'), 'error');
+                    btn.innerHTML = originalText;
+                    btn.disabled = false;
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                hideLoader();
+                if (error.message !== 'Save failed') {
+                    showToast('❌ Something went wrong.', 'error');
+                    btn.innerHTML = originalText;
+                    btn.disabled = false;
+                }
+            });
         }
 
         function showMoodConfirmation() {
@@ -926,52 +918,62 @@
                     cap_reason: selectedMoodData.capReason || ''
                 })
             })
-                .then(response => response.json())
-                .then(data => {
-                    if (data.status === 'success') {
-                        updateLoaderProgress(30);
-                        closeMoodConfirmation();
-                        return fetch('/plans/generate/', {
-                            method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/json',
-                                'X-CSRFToken': csrfToken
-                            },
-                            body: JSON.stringify({ use_saved_mood: true })
-                        });
-                    } else {
-                        hideLoader();
-                        showToast('❌ ' + data.message, 'error');
-                        btn.innerHTML = originalText;
-                        btn.disabled = false;
-                        throw new Error('Save failed');
-                    }
-                })
-                .then(response => response.json())
-                .then(data => {
-                    updateLoaderProgress(80);
-                    if (data.status === 'success') {
-                        updateLoaderProgress(100);
-                        setTimeout(() => {
-                            hideLoader();
-                            window.location.reload();
-                        }, 800);
-                    } else {
-                        hideLoader();
-                        showToast('❌ ' + data.message, 'error');
-                        btn.innerHTML = originalText;
-                        btn.disabled = false;
-                    }
-                })
-                .catch(error => {
-                    console.error('Error:', error);
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    updateLoaderProgress(30);
+                    closeMoodConfirmation();
+                    return fetch('/plans/generate/', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': csrfToken
+                        },
+                        body: JSON.stringify({ use_saved_mood: true })
+                    });
+                } else {
                     hideLoader();
-                    if (error.message !== 'Save failed') {
-                        showToast('❌ Something went wrong.', 'error');
-                        btn.innerHTML = originalText;
-                        btn.disabled = false;
-                    }
-                });
+                    showToast('❌ ' + data.message, 'error');
+                    btn.innerHTML = originalText;
+                    btn.disabled = false;
+                    throw new Error('Save failed');
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                updateLoaderProgress(80);
+                
+                if (data.generating) {
+                    updateLoaderProgress(100);
+                    
+                    setTimeout(() => {
+                        hideLoader();
+                        showToast('⏳ Your plan is being generated in the background. You will be notified when it\'s ready!', 'info');
+                    }, 3000);
+                    
+                } else if (data.status === 'success' || data.is_complete) {
+                    updateLoaderProgress(100);
+                    setTimeout(() => {
+                        hideLoader();
+                        window.location.reload();
+                    }, 800);
+                    
+                } else {
+                    hideLoader();
+                    showToast('❌ ' + (data.message || 'Something went wrong'), 'error');
+                    btn.innerHTML = originalText;
+                    btn.disabled = false;
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                hideLoader();
+                if (error.message !== 'Save failed') {
+                    showToast('❌ Something went wrong.', 'error');
+                    btn.innerHTML = originalText;
+                    btn.disabled = false;
+                }
+            });
         }
 
         function generateFullPlan() {
@@ -986,36 +988,43 @@
                 },
                 body: JSON.stringify({ use_saved_mood: true })
             })
-                .then(response => response.json())
-                .then(data => {
-                    updateLoaderProgress(80);
-                    if (data.status === 'success') {
-                        updateLoaderProgress(100);
-                        setTimeout(() => {
-                            hideLoader();
-                            window.location.reload();
-                        }, 800);
-                    } else if (data.is_complete) {
-                        updateLoaderProgress(100);
-                        setTimeout(() => {
-                            hideLoader();
-                            window.location.reload();
-                        }, 800);
-                    } else {
+            .then(response => response.json())
+            .then(data => {
+                updateLoaderProgress(80);
+                
+                if (data.generating) {
+                    updateLoaderProgress(100);
+                    
+                    setTimeout(() => {
                         hideLoader();
-                        showToast('❌ ' + data.message, 'error');
-                    }
-                })
-                .catch(error => {
-                    console.error('Error:', error);
+                        showToast('⏳ Your plan is being generated in the background. You will be notified when it\'s ready!', 'info');
+                    }, 3000);
+                    
+                } else if (data.status === 'success') {
+                    updateLoaderProgress(100);
+                    setTimeout(() => {
+                        hideLoader();
+                        window.location.reload();
+                    }, 800);
+                    
+                } else if (data.is_complete) {
+                    updateLoaderProgress(100);
+                    setTimeout(() => {
+                        hideLoader();
+                        window.location.reload();
+                    }, 800);
+                    
+                } else {
                     hideLoader();
-                    showToast('❌ Something went wrong.', 'error');
-                });
+                    showToast('❌ ' + (data.message || 'Something went wrong'), 'error');
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                hideLoader();
+                showToast('❌ Something went wrong. Please try again.', 'error');
+            });
         }
-
-        // ============================================================
-        // REGENERATION WITH REASON
-        // ============================================================
         let selectedRegenerateReasonType = 'GENERAL';
         let selectedRegenerateReasonNote = '';
 
@@ -1043,7 +1052,6 @@
         }
 
         function confirmRegenerate() {
-            // ✅ If CHANGE_ENERGY is selected, close regenerate modal and open mood modal
             if (selectedRegenerateReasonType === 'CHANGE_ENERGY') {
                 closeRegenerateModal();
                 showMoodModal();
@@ -1067,22 +1075,32 @@
                 },
                 body: JSON.stringify(requestBody)
             })
-                .then(response => response.json())
-                .then(data => {
+            .then(response => response.json())
+            .then(data => {
+                if (data.generating) {
+                    closeRegenerateModal();
+                    showToast('⏳ Plan regeneration started in background. You will be notified when ready!', 'info');
+                    
+                    setTimeout(() => {
+                        hideLoader();
+                    }, 3000);
+                    
+                } else if (data.status === 'success') {
                     hideLoader();
-                    if (data.status === 'success') {
-                        showToast('✅ Plan regenerated successfully!', 'success');
-                        closeRegenerateModal();
-                        setTimeout(() => window.location.reload(), 800);
-                    } else {
-                        showToast('❌ ' + data.message, 'error');
-                    }
-                })
-                .catch(error => {
+                    showToast('✅ Plan regenerated successfully!', 'success');
+                    closeRegenerateModal();
+                    setTimeout(() => window.location.reload(), 800);
+                    
+                } else {
                     hideLoader();
-                    console.error('Error:', error);
-                    showToast('❌ Something went wrong. Please try again.', 'error');
-                });
+                    showToast('❌ ' + (data.message || 'Something went wrong'), 'error');
+                }
+            })
+            .catch(error => {
+                hideLoader();
+                console.error('Error:', error);
+                showToast('❌ Something went wrong. Please try again.', 'error');
+            });
         }
 
         document.addEventListener('keydown', function (e) {
@@ -1111,36 +1129,109 @@
 
         document.addEventListener('DOMContentLoaded', function () {
             const hasFullPlan = {{has_full_plan| yesno:"true,false"}};
-        const totalTasks = {{ total_tasks }};
-        const completedTasks = {{ completed_tasks }};
+            const totalTasks = {{ total_tasks }};
+            const completedTasks = {{ completed_tasks }};
 
-        if (hasFullPlan && totalTasks > 0 && completedTasks === totalTasks) {
-            const today = new Date().toDateString();
-            const lastShown = sessionStorage.getItem('celebrationShown_' + {{ user.id }});
+            if (hasFullPlan && totalTasks > 0 && completedTasks === totalTasks) {
+                const today = new Date().toDateString();
+                const lastShown = sessionStorage.getItem('celebrationShown_' + {{ user.id }});
 
-        if (lastShown !== today) {
-            setTimeout(function () {
-                const modal = document.getElementById('celebrationModal');
-                if (modal) {
-                    modal.style.display = 'flex';
-                    createConfetti();
+                if (lastShown !== today) {
+                    setTimeout(function () {
+                        const modal = document.getElementById('celebrationModal');
+                        if (modal) {
+                            modal.style.display = 'flex';
+                            createConfetti();
+                        }
+                    }, 800);
                 }
-            }, 800);
-        }
             }
 
-        const hasMood = {{has_mood| yesno:"true,false"}};
-        if (!hasMood && !hasFullPlan) {
-            setTimeout(function () {
-                showMoodModal();
-            }, 500);
-        }
+            const hasMood = {{has_mood| yesno:"true,false"}};
+            if (!hasMood && !hasFullPlan) {
+                setTimeout(function () {
+                    showMoodModal();
+                }, 500);
+            }
         });
 
         console.log('%c🚀 MyApp - Dashboard', 'font-size: 20px; font-weight: bold; color: #6C63FF;');
         console.log('%cWelcome to your dashboard!', 'font-size: 14px; color: #6B6B8A;');
+        {% if user.is_authenticated %}
+        (function() {
+            let toastShown = false;
+            let pollInterval = null;
+            let stopPolling = false;
+
+            function pollPlanStatus() {
+                if (stopPolling) {
+                    if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
+                    return;
+                }
+
+                fetch('/api/plan-generation-status/', { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                .then(response => response.json())
+                .then(data => {
+                    const notifiedKey = 'planNotified_' + data.plan_id;
+
+                    if (data.generation_status === 'IDLE') {
+                        stopPolling = true;
+                        if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
+                        return;
+                    }
+
+                    if (data.generation_status === 'GENERATING') {
+                        return; // keep polling
+                    }
+
+                    if (data.generation_status === 'COMPLETED') {
+                        const alreadyNotified = sessionStorage.getItem(notifiedKey);
+                        if (data.show_toast && data.message && !toastShown && !alreadyNotified) {
+                            toastShown = true;
+                            sessionStorage.setItem(notifiedKey, '1');
+                            showToast(data.message, 'success');
+                            setTimeout(function() {
+                                window.location.reload();
+                            }, 3000);
+                        }
+                        stopPolling = true;
+                        if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
+                        return;
+                    }
+
+                    if (data.generation_status === 'FAILED') {
+                        if (!toastShown) {
+                            toastShown = true;
+                            showToast('❌ Plan generation failed. Please try again.', 'error');
+                        }
+                        stopPolling = true;
+                        if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
+                    }
+                })
+                .catch(error => console.error('Plan status poll error:', error));
+            }
+
+            
+            document.addEventListener('DOMContentLoaded', function() {
+                pollInterval = setInterval(pollPlanStatus, 8000);
+                setTimeout(pollPlanStatus, 1000);
+            });
+
+            window.addEventListener('beforeunload', function() {
+                if (pollInterval) {
+                    clearInterval(pollInterval);
+                    pollInterval = null;
+                }
+            });
+
+            
+            document.addEventListener('visibilitychange', function() {
+                if (!document.hidden && !stopPolling) {
+                    pollPlanStatus();
+                }
+            });
+        })();
+        {% endif %}
     </script>
-
 </body>
-
 </html>

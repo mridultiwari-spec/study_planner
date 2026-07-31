@@ -8,8 +8,15 @@ from django.urls import reverse
 import json
 from users.models import UserProfile, Plan, Task
 from users.views import handle_daily_history, create_or_update_daily_history, get_effective_today
+from users.streak_utils import get_streak_status, get_streak_history
 from datetime import date, timedelta, datetime
-
+from users.models import (
+    UserProfile, Plan, Task, Backlog, 
+    BacklogPriorityChoices, BacklogStatusChoices,
+    TaskStatusChoices, PlanStatusChoices
+)
+from django.utils import timezone
+from users.streak_utils import update_user_streak, get_streak_status, get_streak_history
 
 class LandingView(TemplateView):
     template_name = 'core/landing.html'
@@ -78,27 +85,10 @@ class DashboardView(TemplateView):
                     break_schedule = today_plan.ai_response.get('breakdown', {}).get('break_schedule', '')
 
            
-            streak = 0
-            current_date = today
-            while True:
-                plan = Plan.objects.filter(
-                    user=profile,
-                    plan_date=current_date
-                ).first()
-
-                if plan and plan.is_full_plan:
-                    plan_tasks = Task.objects.filter(plan=plan)
-                    total = plan_tasks.count()
-                    completed = plan_tasks.filter(is_completed=True).count()
-                    completion = round((completed / total * 100), 1) if total > 0 else 0
-
-                    if completion > 0:
-                        streak += 1
-                        current_date = current_date - timedelta(days=1)
-                    else:
-                        break
-                else:
-                    break
+            streak_data = get_streak_status(profile)
+            streak = streak_data.get('current_streak', 0)
+            longest_streak = streak_data.get('longest_streak', 0)
+            streak_history = get_streak_history(profile, days=30)
 
             from users.views import get_weekly_summary
             weekly_summary = get_weekly_summary(profile, today)
@@ -120,7 +110,7 @@ class DashboardView(TemplateView):
             }
 
             mood_emoji_map = {
-                'Energetic': '😊',
+                'ENERGETIC': '😊',
                 'FOCUSED': '🎯',
                 'NEUTRAL': '😐',
                 'TIRED': '😴',
@@ -128,7 +118,7 @@ class DashboardView(TemplateView):
             }
 
             mood_subtext_map = {
-                'Energetic': 'Great day to study!',
+                'ENERGETIC': 'Great day to study!',
                 'FOCUSED': 'In the zone!',
                 'NEUTRAL': 'Balanced and steady',
                 'TIRED': 'Rest when needed',
@@ -148,7 +138,7 @@ class DashboardView(TemplateView):
                 energy_level = today_plan.energy_level or 3
 
             mood_choices = [
-                {'value': 'Energetic', 'label': 'Energetic', 'emoji': '😊'},
+                {'value': 'ENERGETIC', 'label': 'Energetic', 'emoji': '😊'},
                 {'value': 'FOCUSED', 'label': 'Focused', 'emoji': '🎯'},
                 {'value': 'NEUTRAL', 'label': 'Neutral', 'emoji': '😐'},
                 {'value': 'TIRED', 'label': 'Tired', 'emoji': '😴'},
@@ -193,6 +183,9 @@ class DashboardView(TemplateView):
                 'subject_breakdown': subject_breakdown,
                 'break_schedule': break_schedule,
                 'streak': streak,
+                'longest_streak': longest_streak,
+                'streak_data': streak_data,
+                'streak_history': streak_history,
                 'weekly_hours': weekly_hours,
                 'days_studied': days_studied,
                 'days_remaining': days_remaining,
@@ -352,3 +345,173 @@ class RemovePausedTaskView(View):
 
         except Exception as e:
             return JsonResponse({'status': 'error', 'message': str(e)})
+
+# ============================================================
+# TASK SUBTOPICS & BACKLOG API
+# ============================================================
+
+@login_required
+def get_task_subtopics_api(request, task_id):
+    """
+    Get subtopics for a task.
+    """
+    try:
+        profile = request.user.profile
+        task = get_object_or_404(Task, id=task_id, user=profile)
+        
+        subtopics = []
+        if task.sub_topic_ids:
+            from users.models import ChapterSubTopic, UserSubTopicProgress
+            subtopics_queryset = ChapterSubTopic.objects.filter(id__in=task.sub_topic_ids)
+            
+            # Get user's progress for these subtopics
+            progress_map = {
+                p.sub_topic_id: p.status 
+                for p in UserSubTopicProgress.objects.filter(
+                    user=request.user,
+                    sub_topic__in=subtopics_queryset
+                )
+            }
+            
+            for subtopic in subtopics_queryset:
+                subtopics.append({
+                    'id': subtopic.id,
+                    'name': subtopic.name,
+                    'status': progress_map.get(subtopic.id, 'NOT_STARTED')
+                })
+        
+        return JsonResponse({
+            'status': 'success',
+            'subtopics': subtopics
+        })
+        
+    except Exception as e:
+        print(f"Error fetching subtopics: {e}")
+        return JsonResponse({
+            'status': 'error',
+            'message': str(e)
+        }, status=400)
+
+
+@login_required
+def create_backlog_from_subtopics_api(request):
+    """
+    Handles the "Partially Completed" flow from the task timer.
+
+    Creates a Backlog item for each sub-topic the user marked as
+    incomplete, marks any *other* sub-topics on this task as completed
+    progress, and finalizes the task itself (is_completed, plan hours,
+    daily history, streak) using the actual time the user spent - so the
+    dashboard can move on to the next task immediately.
+
+    Called from two places in task.html:
+      1. "Mark as Backlog & Continue" (right after picking sub-topics)
+      2. "Skip & Start Next Task" (from the overtime controls)
+    """
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
+
+    try:
+        data = json.loads(request.body)
+        task_id = data.get('task_id')
+        subtopics = data.get('subtopics', [])
+        actual_hours = data.get('actual_hours')
+
+        profile = request.user.profile
+        task = get_object_or_404(Task, id=task_id, user=profile)
+
+        if not subtopics:
+            return JsonResponse({
+                'status': 'error',
+                'message': 'No subtopics selected for backlog.'
+            })
+
+        if task.is_completed:
+            return JsonResponse({
+                'status': 'error',
+                'message': 'This task is already marked as completed.'
+            })
+
+        from users.models import UserSubTopicProgress
+
+        backlog_subtopic_ids = set()
+
+        # Create a Backlog entry for every sub-topic the user flagged as
+        # incomplete.
+        for subtopic in subtopics:
+            subtopic_id = subtopic.get('id')
+            subtopic_name = subtopic.get('name', 'Unknown Topic')
+            if subtopic_id is not None:
+                backlog_subtopic_ids.add(subtopic_id)
+
+            Backlog.objects.create(
+                user=profile,
+                task=task,
+                plan=task.plan,
+                title=f"Partially completed: {subtopic_name}",
+                description=f"Task '{task.title}' - Incomplete subtopic: {subtopic_name}",
+                subject=task.subject,
+                chapter=task.chapter,
+                priority=BacklogPriorityChoices.MEDIUM,
+                status=BacklogStatusChoices.PENDING,
+                estimated_hours=task.estimated_hours / len(subtopics) if len(subtopics) > 0 else task.estimated_hours,
+                target_date=get_effective_today() + timedelta(days=3),
+                reason=f"Partially completed from task '{task.title}'",
+            )
+
+        # Any sub-topic on this task that was NOT sent to backlog counts as
+        # covered - mark its progress complete. The backlogged ones stay
+        # untouched (they're tracked via the Backlog item instead).
+        for subtopic_id in (task.sub_topic_ids or []):
+            if subtopic_id in backlog_subtopic_ids:
+                continue
+            progress, created = UserSubTopicProgress.objects.get_or_create(
+                user=request.user,
+                sub_topic_id=subtopic_id,
+                defaults={'status': 'COMPLETED', 'completed_at': timezone.now()}
+            )
+            if not created:
+                progress.status = 'COMPLETED'
+                progress.completed_at = timezone.now()
+                progress.save()
+
+        # Finalize the task with the actual time spent.
+        task.is_completed = True
+        task.status = TaskStatusChoices.COMPLETED
+        task.completed_date = timezone.now()
+        if actual_hours:
+            try:
+                task.actual_hours = round(float(actual_hours), 1)
+            except (TypeError, ValueError):
+                pass
+        task.save()
+
+        plan = task.plan
+        hours_to_count = float(task.actual_hours) if task.actual_hours else float(task.estimated_hours)
+        plan.completed_study_hours = float(plan.completed_study_hours or 0) + hours_to_count
+        plan.remaining_study_hours = float(plan.total_study_hours or 0) - float(plan.completed_study_hours or 0)
+
+        total_tasks = Task.objects.filter(plan=plan).count()
+        completed_tasks_count = Task.objects.filter(plan=plan, is_completed=True).count()
+        if total_tasks > 0 and completed_tasks_count == total_tasks:
+            plan.status = PlanStatusChoices.COMPLETED
+        plan.save()
+
+        create_or_update_daily_history(profile, plan, plan.plan_date)
+        update_user_streak(profile)
+
+        return JsonResponse({
+            'status': 'success',
+            'message': f'Created {len(subtopics)} backlog item(s).',
+            'backlog_count': len(subtopics),
+            'task_completed': True
+        })
+
+    except Exception as e:
+        print(f"Error creating backlog: {e}")
+        import traceback
+        traceback.print_exc()
+        return JsonResponse({
+            'status': 'error',
+            'message': str(e)
+        }, status=400)

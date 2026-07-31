@@ -34,4 +34,8 @@ urlpatterns = [
     # Leaderboard
     path('leaderboard/', views.leaderboard_page, name='leaderboard'),
     path('api/leaderboard/', views.leaderboard_api, name='leaderboard_api'),
+    path('api/leaderboard/monthly/', views.monthly_leaderboard_api, name='monthly_leaderboard_api'),
+    path('api/streak/', views.streak_api, name='streak_api'),
+    path('api/leaderboard/update/', views.update_leaderboard_manual, name='update_leaderboard_manual'),
+    path('api/plan-generation-status/', views.plan_generation_status_api, name='plan_generation_status_api'),
 ]

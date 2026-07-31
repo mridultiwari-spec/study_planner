@@ -8,8 +8,9 @@ from django.views import View
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 import json
+import threading
 from django.utils.translation import gettext_lazy as _
-from django.db import models
+from django.db import models, close_old_connections
 from django.utils import timezone
 import calendar
 from datetime import datetime, date, timedelta
@@ -21,6 +22,7 @@ from .models import (
     BacklogPriorityChoices, BacklogStatusChoices, WeeklyLeaderboardCache,
 )
 from .services.gemini_service import GeminiPlanGenerator
+from .streak_utils import update_user_streak, get_streak_status, get_streak_history
 
 CUTOVER_HOUR = 4
 
@@ -308,9 +310,7 @@ def handle_daily_history(request):
         create_or_update_daily_history(profile, today_plan, effective_today)
 
 
-# ============================================================
-# REGISTRATION & AUTHENTICATION VIEWS
-# ============================================================
+
 
 class RegisterView(View):
     """
@@ -419,9 +419,7 @@ def custom_logout(request):
     return redirect('myapp:landing')
 
 
-# ============================================================
-# PROFILE VIEWS
-# ============================================================
+
 
 @login_required
 def profile_view(request):
@@ -525,11 +523,6 @@ def complete_profile_setup(request):
         print(f"Profile setup error: {e}")
         return JsonResponse({'success': False, 'message': str(e)})
 
-
-# ============================================================
-# CHAPTER SELECTION VIEWS
-# ============================================================
-
 @login_required
 def chapter_selection(request):
     user = request.user
@@ -618,10 +611,6 @@ def save_all_chapters(request):
         return JsonResponse({'success': False, 'message': str(e)})
 
 
-# ============================================================
-# PROGRESS & PLANS VIEWS
-# ============================================================
-
 @login_required
 def progress_view(request):
     user = request.user
@@ -660,27 +649,22 @@ def progress_view(request):
         today_remaining = today_total - today_completed
         today_completion = round((today_completed / today_total * 100), 1) if today_total > 0 else 0
 
-    streak = 0
-    current_date = today
-    while True:
-        plan = Plan.objects.filter(
-            user=profile,
-            plan_date=current_date
-        ).first()
+    streak_data = get_streak_status(profile) if profile else None
+    streak = streak_data.get('current_streak', 0) if streak_data else 0
+    longest_streak = streak_data.get('longest_streak', 0) if streak_data else 0
+    streak_history = get_streak_history(profile, days=30) if profile else []
 
-        if plan and plan.is_full_plan:
-            tasks = Task.objects.filter(plan=plan)
-            total = tasks.count()
-            completed = tasks.filter(is_completed=True).count()
-            completion = round((completed / total * 100), 1) if total > 0 else 0
+    days_remaining = 0
+    if profile and profile.expected_exam_date:
+        days_remaining = (profile.expected_exam_date - today).days
+        if days_remaining < 0:
+            days_remaining = 0
 
-            if completion > 0:
-                streak += 1
-                current_date = current_date - timedelta(days=1)
-            else:
-                break
-        else:
-            break
+    weekly_summary = get_weekly_summary(profile, today)
+    weekly_hours = weekly_summary['weekly_hours']
+    days_studied = weekly_summary['days_studied']
+    week_start = weekly_summary['week_start']
+    week_end = weekly_summary['week_end']
 
     days_remaining = 0
     if profile and profile.expected_exam_date:
@@ -706,7 +690,7 @@ def progress_view(request):
     }
 
     mood_emoji_map = {
-        'Energetic': '😊',
+        'ENERGETIC': '😊',
         'FOCUSED': '🎯',
         'NEUTRAL': '😐',
         'TIRED': '😴',
@@ -776,6 +760,9 @@ def progress_view(request):
         'today_tasks': today_tasks,
 
         'streak': streak,
+        'longest_streak': longest_streak,
+        'streak_data': streak_data,
+        'streak_history': streak_history,
         'days_remaining': days_remaining,
         'weekly_hours': weekly_hours,
         'days_studied': days_studied,
@@ -817,6 +804,7 @@ def plans_view(request):
 
     try:
         profile = user.profile
+
     except UserProfile.DoesNotExist:
         profile = None
         messages.warning(request, 'Please complete your profile first.')
@@ -893,7 +881,8 @@ def plans_view(request):
             plan_mood_display = mood_map[plan_mood]['label']
             plan_mood_emoji = mood_map[plan_mood]['emoji']
 
-    streak = 0
+    streak_data = get_streak_status(profile)
+    streak = streak_data.get('current_streak', 0)
 
     backlog_count = Backlog.objects.filter(
         user=profile, status__in=['PENDING', 'IN_PROGRESS']
@@ -903,7 +892,8 @@ def plans_view(request):
     year = real_today.year
     month = real_today.month
 
-    cal = calendar.monthcalendar(year, month)
+    #cal = calendar.monthcalendar(year, month)
+    cal = calendar.Calendar(firstweekday=6).monthdayscalendar(year, month)
 
     activity_levels = {}
     previous_plans = Plan.objects.filter(
@@ -936,7 +926,7 @@ def plans_view(request):
             else:
                 date_obj = datetime(year, month, day).date()
 
-                if date_obj > real_today:
+                if date_obj > effective_today:
                     css_class = 'upcoming'
                 else:
                     level = activity_levels.get(day, 0)
@@ -1054,7 +1044,7 @@ def get_date_history_api(request):
                 'STRESSED': 'Stressed',
             }
             mood_emoji_map = {
-                'Energetic': '😊',
+                'ENERGETIC': '😊',
                 'FOCUSED': '🎯',
                 'NEUTRAL': '😐',
                 'TIRED': '😴',
@@ -1158,10 +1148,6 @@ def get_date_history_api(request):
         return JsonResponse({'status': 'error', 'message': str(e)})
 
 
-# ============================================================
-# PLAN API VIEWS
-# ============================================================
-
 @login_required
 def calculate_hours_api(request):
     if request.method != 'POST':
@@ -1183,8 +1169,8 @@ def calculate_hours_api(request):
         base_hours = float(profile.study_hours or 4.0)
 
         mood_multiplier = {
-            'ENERGETIC': 1.2,
-            'FOCUSED': 1.4,
+            'ENERGETIC': 1.5,
+            'FOCUSED': 1.3,
             'NEUTRAL': 1.0,
             'TIRED': 0.6,
             'STRESSED': 0.7,
@@ -1197,7 +1183,7 @@ def calculate_hours_api(request):
         adjusted = base_hours * mood_factor * energy_factor
         adjusted_hours = round(max(2.0, min(10.0, adjusted)), 1)
 
-        # Check remaining hours before cutover (4:00 AM)
+        
         now = timezone.localtime()
         cutover = now.replace(hour=CUTOVER_HOUR, minute=0, second=0, microsecond=0)
         
@@ -1428,6 +1414,17 @@ def _get_backlog_items(profile):
 
 @login_required
 def generate_plan_api(request, regeneration_reason=None):
+    """
+    Kicks off plan generation and returns almost immediately.
+
+    The actual Gemini call (the slow part) now runs on a background
+    thread via _execute_plan_generation - this view only validates the
+    request, flips the plan into GENERATING, and starts that thread. The
+    frontend loader is no longer tied to how long Gemini takes; it can
+    show for a fixed 15s and move on, while `plan_generation_status_api`
+    (polled from anywhere on the site) reports when the background work
+    actually finishes so a toast can be shown.
+    """
     if request.method != 'POST':
         return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
 
@@ -1447,10 +1444,14 @@ def generate_plan_api(request, regeneration_reason=None):
         if not plan.total_study_hours or plan.total_study_hours <= 0:
             return JsonResponse({'status': 'error', 'message': 'No study hours set. Please save your mood first.'})
 
-        user = request.user
-        exam_prefix = 'JEE'
-        if profile.target_examination:
-            exam_prefix = profile.target_examination.split('_')[0].upper()
+        
+        if plan.generation_status == 'GENERATING':
+            return JsonResponse({
+                'status': 'success',
+                'message': 'Your plan is already being generated.',
+                'plan_id': plan.id,
+                'generating': True,
+            })
 
         existing_tasks = Task.objects.filter(plan=plan)
         completed_tasks = existing_tasks.filter(is_completed=True)
@@ -1470,8 +1471,68 @@ def generate_plan_api(request, regeneration_reason=None):
                 'is_complete': True
             })
 
-        all_chapter_progress = _get_chapter_progress_table(user, profile, exam_prefix)
-        pending_chapters = _filter_pending_chapters(all_chapter_progress, user)
+        
+        plan.generation_status = 'GENERATING'
+        plan.generation_started_at = timezone.now()
+        plan.generation_completed_at = None
+        plan.generation_error = None
+        plan.notified = False
+        plan.save(update_fields=[
+            'generation_status', 'generation_started_at',
+            'generation_completed_at', 'generation_error', 'notified',
+        ])
+
+        thread = threading.Thread(
+            target=_execute_plan_generation,
+            args=(plan.id, profile.id, regeneration_reason),
+            daemon=True,
+        )
+        thread.start()
+
+        return JsonResponse({
+            'status': 'success',
+            'message': 'Plan generation started.',
+            'plan_id': plan.id,
+            'generating': True,
+        })
+
+    except Exception as e:
+        print(f"Generate plan error: {e}")
+        import traceback
+        traceback.print_exc()
+        return JsonResponse({'status': 'error', 'message': str(e)})
+
+
+def _execute_plan_generation(plan_id, profile_id, regeneration_reason=None):
+    """
+    Runs the actual (slow) Gemini call + task creation on a background
+    thread, outside the request/response cycle.
+
+    Runs on its own thread, so it needs `close_old_connections()` at the
+    start (in case this thread inherited a stale connection) and in the
+    `finally` block (so it doesn't leak a connection Django doesn't know
+    to reuse/close on its own, since there's no request cycle to do that
+    for us here).
+    """
+    close_old_connections()
+    try:
+        profile = UserProfile.objects.get(id=profile_id)
+        plan = Plan.objects.get(id=plan_id)
+        today = get_effective_today()
+
+        exam_prefix = 'JEE'
+        if profile.target_examination:
+            exam_prefix = profile.target_examination.split('_')[0].upper()
+
+        existing_tasks = Task.objects.filter(plan=plan)
+        completed_tasks = existing_tasks.filter(is_completed=True)
+        completed_hours = sum(float(t.estimated_hours) for t in completed_tasks)
+
+        total_hours = float(plan.total_study_hours)
+        remaining_hours = total_hours - completed_hours
+
+        all_chapter_progress = _get_chapter_progress_table(profile.user, profile, exam_prefix)
+        pending_chapters = _filter_pending_chapters(all_chapter_progress, profile.user)
 
         backlog_items = _get_backlog_items(profile)
         yesterday_summary = _get_yesterday_summary(profile)
@@ -1545,30 +1606,71 @@ def generate_plan_api(request, regeneration_reason=None):
         plan.remaining_study_hours = remaining_hours
         plan.completed_study_hours = completed_hours
         plan.status = PlanStatusChoices.ACTIVE
+        plan.generation_status = 'COMPLETED'
+        plan.generation_completed_at = timezone.now()
         plan.save()
 
         create_or_update_daily_history(profile, plan, today)
 
-        return JsonResponse({
-            'status': 'success',
-            'message': 'AI-generated plan created successfully!',
-            'plan_id': plan.id,
-            'total_hours': total_hours,
-            'completed_hours': completed_hours,
-            'remaining_hours': remaining_hours,
-            'tasks_count': len(tasks_data),
-            'ai_response': {
-                'mood_note': ai_response.get('mood_note', ''),
-                'subject_breakdown': ai_response.get('breakdown', {}).get('subject_breakdown', {}),
-                'study_tips': ai_response.get('breakdown', {}).get('study_tips', []),
-            }
-        })
-
     except Exception as e:
-        print(f"Generate plan error: {e}")
+        print(f"Background plan generation error: {e}")
         import traceback
         traceback.print_exc()
-        return JsonResponse({'status': 'error', 'message': str(e)})
+        try:
+            Plan.objects.filter(id=plan_id).update(
+                generation_status='FAILED',
+                generation_error=str(e)[:500],
+                generation_completed_at=timezone.now(),
+                notified=False,
+            )
+        except Exception as inner_e:
+            print(f"Failed to record generation failure: {inner_e}")
+    finally:
+        close_old_connections()
+
+
+@login_required
+def plan_generation_status_api(request):
+    """
+    Polled from a small script included on every page (not just
+    /plans/), so the "plan ready" toast can appear no matter where the
+    user is browsing when the background thread finishes.
+
+    `notified` flips to True the moment a COMPLETED/FAILED status is
+    served from here, via an atomic filter().update(), so the toast
+    fires exactly once even if two tabs happen to poll at the same
+    instant.
+    """
+    try:
+        profile = request.user.profile
+    except UserProfile.DoesNotExist:
+        return JsonResponse({'status': 'error', 'message': 'Profile not found.'}, status=404)
+
+    today = get_effective_today()
+    plan = Plan.objects.filter(user=profile, plan_date=today).first()
+
+    if not plan:
+        return JsonResponse({'status': 'success', 'generation_status': 'IDLE', 'show_toast': False})
+
+    show_toast = False
+    if plan.generation_status in ('COMPLETED', 'FAILED') and not plan.notified:
+        updated = Plan.objects.filter(id=plan.id, notified=False).update(notified=True)
+        show_toast = updated > 0
+
+    if plan.generation_status == 'COMPLETED':
+        message = 'Your plan for today is successfully generated! 🎉'
+    elif plan.generation_status == 'FAILED':
+        message = 'Plan generation failed - please try again.'
+    else:
+        message = None
+
+    return JsonResponse({
+        'status': 'success',
+        'generation_status': plan.generation_status,
+        'show_toast': show_toast,
+        'plan_id': plan.id,
+        'message': message,
+    })
 
 
 @login_required
@@ -1711,6 +1813,7 @@ def toggle_task_api(request):
             plan.save()
 
             create_or_update_daily_history(profile, plan, plan.plan_date)
+            update_user_streak(profile)
 
             if task.sub_topic_ids:
                 for subtopic_id in task.sub_topic_ids:
@@ -1866,11 +1969,6 @@ def regenerate_plan_api(request):
         traceback.print_exc()
         return JsonResponse({'status': 'error', 'message': str(e)})
 
-
-# ============================================================
-# LEADERBOARD FUNCTIONS
-# ============================================================
-
 def get_week_start_for_leaderboard(ref_date):
     """
     Get the start of the week (Sunday) for leaderboard.
@@ -1896,19 +1994,8 @@ def calculate_user_weekly_score(profile, week_start, week_end):
         avg_completion=models.Avg('completion_percentage')
     )['avg_completion'] or 0
     
-    streak = 0
-    effective_today = get_effective_today()
-    for day in range(7):
-        check_date = week_start + timedelta(days=day)
-        day_history = daily_histories.filter(entry_date=check_date).first()
-        
-        if day_history and day_history.completed_tasks > 0:
-            streak += 1
-        else:
-            if check_date > effective_today:
-                continue
-            else:
-                break
+    # Get streak from UserProfile instead of calculating from daily history
+    user_streak = profile.current_streak if hasattr(profile, 'current_streak') else 0
     
     total_tasks = daily_histories.aggregate(
         total_tasks=models.Sum('completed_tasks')
@@ -1919,7 +2006,7 @@ def calculate_user_weekly_score(profile, week_start, week_end):
     )['total_hours'] or 0
     
     days_active = daily_histories.count()
-    days_in_week = min(7, (effective_today - week_start).days + 1)
+    days_in_week = min(7, (get_effective_today() - week_start).days + 1)
     if days_in_week > 0:
         consistency = (days_active / days_in_week) * 100
     else:
@@ -1932,7 +2019,7 @@ def calculate_user_weekly_score(profile, week_start, week_end):
     return {
         'profile': profile,
         'avg_completion': float(avg_completion),
-        'weekly_streak': streak,
+        'weekly_streak': user_streak,  # Use streak from UserProfile
         'total_tasks': total_tasks,
         'total_hours': float(total_hours),
         'consistency': consistency,
@@ -1983,6 +2070,7 @@ def calculate_leaderboard_score(metrics):
 def update_weekly_leaderboard(week_start=None):
     """
     Update the weekly leaderboard cache for all users.
+    Uses update_or_create to handle existing entries properly.
     """
     if not week_start:
         effective_today = get_effective_today()
@@ -1993,6 +2081,7 @@ def update_weekly_leaderboard(week_start=None):
     from django.db.models import Q
     from users.models import UserProfile
     
+    # Get all users who have activity this week
     active_profiles = UserProfile.objects.filter(
         Q(daily_history__entry_date__gte=week_start) &
         Q(daily_history__entry_date__lte=week_end)
@@ -2011,6 +2100,7 @@ def update_weekly_leaderboard(week_start=None):
                     'scores': scores,
                 })
     
+    # Sort by final score
     leaderboard_entries.sort(
         key=lambda x: x['scores']['final_score'],
         reverse=True
@@ -2021,27 +2111,31 @@ def update_weekly_leaderboard(week_start=None):
     with transaction.atomic():
         WeeklyLeaderboardCache.objects.filter(
             week_start=week_start
-        ).delete()
+        ).update(is_active=False)
+        
         
         for rank, entry in enumerate(leaderboard_entries, 1):
             metrics = entry['metrics']
             scores = entry['scores']
+
             
-            WeeklyLeaderboardCache.objects.create(
+            cache_entry, created = WeeklyLeaderboardCache.objects.update_or_create(
                 user=entry['profile'],
                 week_start=week_start,
-                week_end=week_end,
-                avg_completion=metrics['avg_completion'],
-                weekly_streak=metrics['weekly_streak'],
-                total_tasks=metrics['total_tasks'],
-                total_hours=metrics['total_hours'],
-                consistency=metrics['consistency'],
-                perfect_days=metrics['perfect_days'],
-                raw_score=scores['raw_score'],
-                normalized_score=scores['normalized_score'],
-                final_score=scores['final_score'],
-                rank=rank,
-                is_active=True,
+                defaults={
+                    'week_end': week_end,
+                    'avg_completion': metrics['avg_completion'],
+                    'weekly_streak': metrics['weekly_streak'],
+                    'total_tasks': metrics['total_tasks'],
+                    'total_hours': metrics['total_hours'],
+                    'consistency': metrics['consistency'],
+                    'perfect_days': metrics['perfect_days'],
+                    'raw_score': scores['raw_score'],
+                    'normalized_score': scores['normalized_score'],
+                    'final_score': scores['final_score'],
+                    'rank': rank,
+                    'is_active': True,
+                }
             )
     
     return len(leaderboard_entries)
@@ -2060,6 +2154,7 @@ def update_leaderboard_for_user(profile, week_start):
     scores = calculate_leaderboard_score(metrics)
     if not scores:
         return
+    
     
     entry, created = WeeklyLeaderboardCache.objects.update_or_create(
         user=profile,
@@ -2118,6 +2213,21 @@ def get_leaderboard_data(week_start=None, limit=100):
         is_active=True
     ).select_related('user', 'user__user').order_by('rank')[:limit]
     
+    
+    user_ids = [entry.user.user.id for entry in entries]
+    from django.contrib.auth import get_user_model
+    CustomUser = get_user_model()
+    users_with_profiles = CustomUser.objects.filter(id__in=user_ids).select_related('profile')
+    profile_map = {u.id: u.profile for u in users_with_profiles}
+    
+    
+    for entry in entries:
+        user_id = entry.user.user.id
+        if user_id in profile_map:
+            entry.user.current_streak = profile_map[user_id].current_streak
+        else:
+            entry.user.current_streak = 0
+    
     return entries
 
 
@@ -2136,7 +2246,82 @@ def get_user_rank(user_profile, week_start=None):
     ).first()
     
     return entry.rank if entry else None
+def get_available_leaderboard_weeks(n=4):
+    """
+    Week_start dates for the current week and the (n-1) preceding weeks,
+    newest first. Nothing needs to be deleted between weeks for this to
+    work - WeeklyLeaderboardCache rows persist once created, so the past
+    4 weeks are already "stored" by the time this is called.
+    """
+    effective_today = get_effective_today()
+    current_week_start = get_week_start_for_leaderboard(effective_today)
+    return [current_week_start - timedelta(weeks=i) for i in range(n)]
 
+
+def get_week_label(week_offset):
+    if week_offset == 0:
+        return 'This Week'
+    if week_offset == 1:
+        return 'Last Week'
+    return f'{week_offset} Weeks Ago'
+
+
+def get_monthly_leaderboard_data(weeks=4, limit=100):
+    """
+    Rolls up the last `weeks` WeeklyLeaderboardCache entries per user into
+    a monthly ranking. Pure aggregation over already-persisted weekly
+    rows - no new model/table needed.
+    """
+    week_starts = get_available_leaderboard_weeks(weeks)
+
+    entries = WeeklyLeaderboardCache.objects.filter(
+        week_start__in=week_starts
+    ).select_related('user', 'user__user')
+
+    agg = {}
+    for e in entries:
+        pid = e.user_id
+        bucket = agg.setdefault(pid, {
+            'profile': e.user,
+            'completion_sum': 0.0,
+            'weeks_counted': 0,
+            'best_streak': 0,
+            'total_tasks': 0,
+            'total_hours': 0.0,
+            'perfect_days': 0,
+            'score_sum': 0.0,
+        })
+        bucket['completion_sum'] += float(e.avg_completion)
+        bucket['weeks_counted'] += 1
+        
+        user_streak = e.user.current_streak if hasattr(e.user, 'current_streak') else 0
+        bucket['best_streak'] = max(bucket['best_streak'], user_streak)
+        bucket['total_tasks'] += e.total_tasks
+        bucket['total_hours'] += float(e.total_hours)
+        bucket['perfect_days'] += e.perfect_days
+        bucket['score_sum'] += float(e.final_score)
+
+    results = []
+    for pid, b in agg.items():
+        avg_completion = b['completion_sum'] / b['weeks_counted'] if b['weeks_counted'] else 0
+        monthly_score = b['score_sum'] / weeks
+        results.append({
+            'profile_id': pid,
+            'profile': b['profile'],
+            'avg_completion': round(avg_completion, 1),
+            'best_streak': b['best_streak'],
+            'total_tasks': b['total_tasks'],
+            'total_hours': round(b['total_hours'], 1),
+            'perfect_days': b['perfect_days'],
+            'weeks_active': b['weeks_counted'],
+            'monthly_score': round(monthly_score, 2),
+        })
+
+    results.sort(key=lambda x: x['monthly_score'], reverse=True)
+    for idx, r in enumerate(results, 1):
+        r['rank'] = idx
+
+    return results[:limit], week_starts
 
 @login_required
 def leaderboard_page(request):
@@ -2170,62 +2355,76 @@ def leaderboard_api(request):
             'status': 'error',
             'message': 'Profile not found.'
         }, status=404)
-    
+
+    try:
+        week_offset = int(request.GET.get('week_offset', 0))
+    except (TypeError, ValueError):
+        week_offset = 0
+    week_offset = max(0, week_offset)
+
     effective_today = get_effective_today()
-    week_start = get_week_start_for_leaderboard(effective_today)
+    current_week_start = get_week_start_for_leaderboard(effective_today)
+    week_start = current_week_start - timedelta(weeks=week_offset)
     week_end = week_start + timedelta(days=6)
-    
+
     cache_exists = WeeklyLeaderboardCache.objects.filter(
         week_start=week_start,
         is_active=True
     ).exists()
-    
+
     if not cache_exists:
         update_weekly_leaderboard(week_start)
-    
+
     entries = get_leaderboard_data(week_start)
-    
+
     current_user_rank = get_user_rank(profile, week_start)
     current_user_score = None
-    
+
     current_entry = WeeklyLeaderboardCache.objects.filter(
         user=profile,
         week_start=week_start,
         is_active=True
     ).first()
-    
+
     if current_entry:
         current_user_score = round(current_entry.final_score, 2)
-    
+
+    current_user_name = profile.full_name or profile.user.email
+
     leaderboard_data = []
     for entry in entries:
         user_profile = entry.user
+        user_streak = user_profile.current_streak if hasattr(user_profile, 'current_streak') else 0
+
         leaderboard_data.append({
             'rank': entry.rank,
             'user': {
                 'id': user_profile.user.id,
-                'name': user_profile.full_name,
+                'name': user_profile.full_name or user_profile.user.email,
                 'avatar': user_profile.image.url if user_profile.image else None,
             },
             'score': round(entry.final_score, 2),
             'metrics': {
                 'completion': round(entry.avg_completion, 1),
-                'streak': entry.weekly_streak,
+                'streak': user_streak,
                 'tasks': entry.total_tasks,
                 'hours': float(entry.total_hours),
                 'consistency': round(entry.consistency, 1),
                 'perfect_days': entry.perfect_days,
             }
         })
-    
+
     return JsonResponse({
         'status': 'success',
+        'week_label': get_week_label(week_offset),
         'week': {
             'start': week_start.isoformat(),
             'end': week_end.isoformat(),
         },
         'leaderboard': leaderboard_data,
         'current_user': {
+            'id': profile.user.id,
+            'name': current_user_name,
             'rank': current_user_rank if current_user_rank else None,
             'score': current_user_score,
         },
@@ -2259,11 +2458,6 @@ def update_leaderboard_manual(request):
             'status': 'error',
             'message': str(e),
         }, status=500)
-
-
-# ============================================================
-# SYLLABUS FORECAST & STATS HELPER FUNCTIONS
-# ============================================================
 
 LEARNING_RATE_WINDOW_DAYS = 14
 
@@ -2550,11 +2744,6 @@ def get_all_time_stats(profile):
         'avg_hours_per_day': avg_hours_per_day,
     }
 
-
-# ============================================================
-# STATS VIEW
-# ============================================================
-
 @login_required
 def stats_view(request):
     user = request.user
@@ -2594,21 +2783,10 @@ def stats_view(request):
         user=user, status='Completed'
     ).count()
 
-    streak = 0
-    current_date = today
-    while True:
-        plan = Plan.objects.filter(user=profile, plan_date=current_date).first()
-        if plan and plan.is_full_plan:
-            total = Task.objects.filter(plan=plan).count()
-            completed = Task.objects.filter(plan=plan, is_completed=True).count()
-            completion = (completed / total * 100) if total > 0 else 0
-            if completion > 0:
-                streak += 1
-                current_date -= timedelta(days=1)
-            else:
-                break
-        else:
-            break
+    streak_data = get_streak_status(profile)
+    streak = streak_data.get('current_streak', 0)
+    longest_streak = streak_data.get('longest_streak', 0)
+    streak_history = get_streak_history(profile, days=30)
 
     all_time = get_all_time_stats(profile)
     weekly_trend = get_weekly_trend(profile, weeks=8)
@@ -2638,6 +2816,9 @@ def stats_view(request):
         'completed_chapters': completed_subtopics,
         'total_chapters': total_subtopics,
         'streak': streak,
+        'longest_streak': longest_streak,
+        'streak_data': streak_data,
+        'streak_history': streak_history,
         'backlog_pending_count': backlog_pending_count,
         'chapter_completed': completed_chapters,
         'chapter_total': total_chapters,
@@ -2651,3 +2832,99 @@ def stats_view(request):
     }
 
     return render(request, 'users/stats.html', context)
+
+@login_required
+def streak_api(request):
+    """
+    API endpoint to get streak data for the current user.
+    Returns current streak, longest streak, status, and history.
+    """
+    try:
+        profile = request.user.profile
+    except UserProfile.DoesNotExist:
+        return JsonResponse({
+            'status': 'error',
+            'message': 'Profile not found.'
+        }, status=404)
+    
+    streak_status = get_streak_status(profile)
+    streak_history = get_streak_history(profile, days=30)
+    
+    return JsonResponse({
+        'status': 'success',
+        'streak': streak_status,
+        'history': [
+            {
+                'date': h['date'].isoformat(),
+                'studied': h['studied']
+            }
+            for h in streak_history
+        ]
+    })
+
+@login_required
+def monthly_leaderboard_api(request):
+    """
+    API endpoint for the rolled-up "last 4 weeks" leaderboard. Built
+    entirely from the WeeklyLeaderboardCache rows the weekly view already
+    persists - no extra model/table needed.
+    """
+    try:
+        profile = request.user.profile
+    except UserProfile.DoesNotExist:
+        return JsonResponse({
+            'status': 'error',
+            'message': 'Profile not found.'
+        }, status=404)
+
+    results, week_starts = get_monthly_leaderboard_data(weeks=4)
+
+    leaderboard_data = []
+    current_user_entry = None
+    for r in results:
+        user_profile = r['profile']
+        # Get streak from UserProfile
+        user_streak = user_profile.current_streak if hasattr(user_profile, 'current_streak') else 0
+        
+        entry = {
+            'rank': r['rank'],
+            'user': {
+                'id': user_profile.user.id,
+                'name': user_profile.full_name or user_profile.user.email,
+                'avatar': user_profile.image.url if user_profile.image else None,
+            },
+            'score': r['monthly_score'],
+            'metrics': {
+                'completion': r['avg_completion'],
+                'streak': user_streak,  # Use streak from UserProfile
+                'tasks': r['total_tasks'],
+                'hours': r['total_hours'],
+                'perfect_days': r['perfect_days'],
+                'weeks_active': r['weeks_active'],
+                'consistency': round((r['weeks_active'] / 4) * 100, 1),
+            },
+        }
+        leaderboard_data.append(entry)
+        if r['profile_id'] == profile.id:
+            current_user_entry = entry
+
+    # Get current user's name safely
+    current_user_name = profile.full_name or profile.user.email
+    
+    return JsonResponse({
+        'status': 'success',
+        'is_monthly': True,
+        'period': {
+            'start': min(week_starts).isoformat(),
+            'end': (max(week_starts) + timedelta(days=6)).isoformat(),
+            'weeks': len(week_starts),
+        },
+        'leaderboard': leaderboard_data,
+        'current_user': {
+            'id': profile.user.id,
+            'name': current_user_name,
+            'rank': current_user_entry['rank'] if current_user_entry else None,
+            'score': current_user_entry['score'] if current_user_entry else None,
+        },
+        'total_users': len(results),
+    })
