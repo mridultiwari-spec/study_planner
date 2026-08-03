@@ -30,6 +30,11 @@ urlpatterns = [
     path('plans/regenerate/', views.regenerate_plan_api, name='regenerate_plan'),
     path('plans/toggle-task/', views.toggle_task_api, name='toggle_task'),
     path('plans/date-history/', views.get_date_history_api, name='get_date_history'),
+    path('api/future-plan/create/', views.create_future_plan_api, name='create_future_plan'),
+    path('api/plan/delete/', views.delete_plan_api, name='delete_plan_api'),
+    path('api/plan/edit-data/', views.get_plan_edit_data_api, name='get_plan_edit_data_api'),
+    path('api/plan-details/', views.get_plan_details_api, name='get_plan_details'),
+    path('api/user-subjects/', views.get_user_subjects_api, name='get_user_subjects_api'),
     
     # Leaderboard
     path('leaderboard/', views.leaderboard_page, name='leaderboard'),

@@ -57,6 +57,10 @@ class DashboardView(TemplateView):
             has_mood = today_plan and today_plan.has_mood
             has_full_plan = today_plan and today_plan.is_full_plan
 
+            generation_status = today_plan.generation_status if today_plan else 'IDLE'
+            is_generating = generation_status == 'GENERATING'
+            generation_error = today_plan.generation_error if today_plan else None
+
             tasks = []
             total_tasks = 0
             completed_tasks = 0
@@ -191,6 +195,9 @@ class DashboardView(TemplateView):
                 'days_remaining': days_remaining,
                 'user': user,
                 'now': today,
+                'generation_status': generation_status,
+                'is_generating': is_generating,
+                'generation_error': generation_error,
             })
 
         except UserProfile.DoesNotExist:
@@ -346,10 +353,6 @@ class RemovePausedTaskView(View):
         except Exception as e:
             return JsonResponse({'status': 'error', 'message': str(e)})
 
-# ============================================================
-# TASK SUBTOPICS & BACKLOG API
-# ============================================================
-
 @login_required
 def get_task_subtopics_api(request, task_id):
     """
@@ -436,8 +439,7 @@ def create_backlog_from_subtopics_api(request):
 
         backlog_subtopic_ids = set()
 
-        # Create a Backlog entry for every sub-topic the user flagged as
-        # incomplete.
+        
         for subtopic in subtopics:
             subtopic_id = subtopic.get('id')
             subtopic_name = subtopic.get('name', 'Unknown Topic')
@@ -458,10 +460,6 @@ def create_backlog_from_subtopics_api(request):
                 target_date=get_effective_today() + timedelta(days=3),
                 reason=f"Partially completed from task '{task.title}'",
             )
-
-        # Any sub-topic on this task that was NOT sent to backlog counts as
-        # covered - mark its progress complete. The backlogged ones stay
-        # untouched (they're tracked via the Backlog item instead).
         for subtopic_id in (task.sub_topic_ids or []):
             if subtopic_id in backlog_subtopic_ids:
                 continue
@@ -475,7 +473,6 @@ def create_backlog_from_subtopics_api(request):
                 progress.completed_at = timezone.now()
                 progress.save()
 
-        # Finalize the task with the actual time spent.
         task.is_completed = True
         task.status = TaskStatusChoices.COMPLETED
         task.completed_date = timezone.now()
