@@ -25,10 +25,6 @@
                     <i class="fas fa-home"></i>
                     <span>Home</span>
                 </a>
-                <!-- <a href="{% url 'users:profile' %}" class="nav-item">
-                    <i class="fas fa-user"></i>
-                    <span>Profile</span>
-                </a> -->
                 <a href="{% url 'users:progress' %}" class="nav-item">
                     <i class="fas fa-chart-line"></i>
                     <span>Progress</span>
@@ -65,12 +61,11 @@
         <main class="main-content">
             <header class="main-header">
                 <div>
-                    <h1><span>📋</span> Study Plans</h1>
-                </br>
-                    <p class="header-subtitle">Your daily study roadmap</p>
+                    <h1><span class="header-icon">📋</span> Study Plans</h1>
+                    <p class="header-subtitle">Click any date on the calendar to view its history, or click a future date to schedule it.</p>
                 </div>
                 <div class="header-actions">
-                    <span class="date">{{ today|date:"l, F j, Y" }}</span>
+                    <span class="date"><i class="fas fa-calendar-day"></i> {{ today|date:"l, F j, Y" }}</span>
                 </div>
             </header>
             <div class="plans-layout">
@@ -79,9 +74,9 @@
                         <div class="calendar-header">
                             <h3><i class="fas fa-calendar-alt"></i> Activity Calendar</h3>
                             <div class="month-nav">
-                                <button onclick="prevMonth()"><i class="fas fa-chevron-left"></i></button>
+                                <button onclick="prevMonth()" aria-label="Previous month"><i class="fas fa-chevron-left"></i></button>
                                 <span>{{ month_name }} {{ year }}</span>
-                                <button onclick="nextMonth()"><i class="fas fa-chevron-right"></i></button>
+                                <button onclick="nextMonth()" aria-label="Next month"><i class="fas fa-chevron-right"></i></button>
                             </div>
                         </div>
                         <div class="calendar-grid-wrapper">
@@ -94,16 +89,36 @@
                                 <div class="calendar-week">
                                     {% for day in week %}
                                     {% if day.day %}
-                                    <div class="calendar-day {{ day.css_class }} {% if day.date and day.date <= today %}clickable{% endif %}"
-                                        title="{{ day.date|date:'M d, Y' }}"
-                                        onclick="showDateHistory('{{ day.date|date:'Y-m-d' }}')"
+                                    <div class="calendar-day {{ day.css_class }}"
+                                        title="{{ day.date|date:'M d, Y' }}{% if day.is_future and not day.has_plan %} — click to plan{% endif %}{% if 'level-2' in day.css_class %} — Recovery day{% endif %}"
+                                        onclick="handleDayClick('{{ day.date|date:'Y-m-d' }}', {{ day.is_future|yesno:'true,false' }}, {{ day.has_plan|yesno:'true,false' }})"
                                         data-date="{{ day.date|date:'Y-m-d' }}">
-                                        {{ day.day }}
+                                        <span class="day-number">{{ day.day }}</span>
+                                        <span class="day-icon">
+                                            {% if 'level-8' in day.css_class %}
+                                            <i class="fas fa-calendar-check" style="color: #8B83FF;"></i>
+                                            {% elif 'level-7' in day.css_class %}
+                                            <i class="fas fa-map-pin" style="color: #9C88FF;"></i>
+                                            {% elif 'level-6' in day.css_class %}
+                                            <i class="fas fa-star" style="color: #FFD700;"></i>
+                                            {% elif 'level-5' in day.css_class %}
+                                            <i class="fas fa-ban" style="color: #FF6B6B;"></i>
+                                            {% elif 'level-4' in day.css_class %}
+                                            <i class="fas fa-check-circle" style="color: #4CAF50;"></i>
+                                            {% elif 'level-3' in day.css_class %}
+                                            <i class="fas fa-exclamation-triangle" style="color: #FFA94D;"></i>
+                                            {% elif 'level-2' in day.css_class %}
+                                            <i class="fas fa-heart" style="color: yellow;"></i>
+                                            {% elif 'level-1' in day.css_class %}
+                                            <i class="fas fa-chart-bar" style="color: #64B5F6;"></i>
+                                            {% endif %}
+                                        </span>
                                         {% if 'today' in day.css_class %}
                                         <span class="today-indicator"></span>
                                         {% endif %}
-                                        {% if day.date and day.date <= today %} <span class="click-hint">👆</span>
-                                            {% endif %}
+                                        {% if day.is_future and not day.has_plan %}
+                                        <span class="plan-hint">+</span>
+                                        {% endif %}
                                     </div>
                                     {% else %}
                                     <div class="calendar-day empty"></div>
@@ -114,11 +129,14 @@
                             </div>
                         </div>
                         <div class="calendar-legend">
-                            <span><span class="legend-dot level-0"></span> No activity</span>
-                            <span><span class="legend-dot level-1"></span> Low</span>
-                            <span><span class="legend-dot level-2"></span> Medium</span>
-                            <span><span class="legend-dot level-3"></span> High</span>
-                            <span><span class="legend-dot level-4"></span> Very High</span>
+                            <span><span class="legend-dot level-4"><i class="fas fa-check-circle"></i></span> Complete</span>
+                            <span><span class="legend-dot level-3"><i class="fas fa-exclamation-triangle"></i></span> Partial</span>
+                            <span><span class="legend-dot level-2"><i class="fas fa-heart" style="color: yellow;"></i></span> Recovery</span>
+                            <span><span class="legend-dot level-1"><i class="fas fa-chart-bar"></i></span> Low Progress</span>
+                            <span><span class="legend-dot level-6"><i class="fas fa-star"></i></span> Mock day</span>
+                            <span><span class="legend-dot level-7"><i class="fas fa-map-pin"></i></span> Custom</span>
+                            <span><span class="legend-dot level-5"><i class="fas fa-ban"></i></span> No study</span>
+                            <span><span class="legend-dot level-8"><i class="fas fa-calendar-check"></i></span> Planned</span>
                             <span class="legend-label">| {{ today|date:"M d, Y" }}</span>
                         </div>
                     </div>
@@ -147,12 +165,8 @@
                     <div class="summary-card hours-summary-card">
                         <div class="summary-card-header">
                             <span class="card-label">Study Hours</span>
-                            <!-- <span class="hours-badge">{{ study_hours }}h</span> -->
                         </div>
                         <div class="hours-display-compact">
-                            <!-- <div class="hours-progress-compact">
-                                <div class="hours-fill-compact" style="width: {% if total_hours_goal %}{% widthratio study_hours total_hours_goal 100 %}{% else %}0{% endif %}%;"></div>
-                            </div> -->
                             <div class="hours-info-compact">
                                 <span class="hours-current-compact">{{ study_hours }}h</span>
                             </div>
@@ -187,20 +201,10 @@
             </div>
         </main>
     </div>
-    <!-- <div class="modal-overlay" id="logoutModal">
-        <div class="modal-box">
-            <div class="modal-icon"></div>
-            <div class="modal-title">Logout Confirmation</div>
-            <div class="modal-message">Are you sure you want to logout?</div>
-            <div class="modal-actions">
-                <button class="btn btn-secondary" onclick="closeLogoutModal()">Cancel</button>
-                <button class="btn btn-danger" onclick="confirmLogout()">Logout</button>
-            </div>
-        </div>
-    </div> -->
+
     <div class="modal-overlay" id="logoutModal">
         <div class="modal-box">
-            <div class="modal-icon"></div>
+            <div class="modal-icon"><i class="fas fa-right-from-bracket"></i></div>
             <div class="modal-title">Logout Confirmation</div>
             <div class="modal-message">Are you sure you want to logout? You'll need to login again to access your
                 dashboard.</div>
@@ -210,9 +214,9 @@
             </div>
         </div>
     </div>
-    <!-- Date History Modal -->
+
     <div class="modal-overlay date-history-modal" id="dateHistoryModal">
-        <div class="modal-box">
+        <div class="modal-box date-history-box">
             <button class="modal-close-btn" onclick="closeDateHistory()">
                 <i class="fas fa-times"></i>
             </button>
@@ -226,42 +230,373 @@
                 <span class="status-badge" id="historyStatusBadge">Loading...</span>
             </div>
 
-            <!-- Stats Grid -->
-            <div class="history-stats-grid">
-                <div class="history-stat-item">
-                    <span class="stat-value" id="historyCompletion">--</span>
-                    <span class="stat-label">Completion</span>
+            <!-- Two Column Layout -->
+            <div class="history-two-column">
+                <!-- LEFT PANEL - Plan Details -->
+                <div class="history-left-panel">
+                    <div class="panel-section plan-details-section">
+                        <div class="panel-section-header">
+                            <i class="fas fa-clipboard-list"></i>
+                            <span>Plan Details</span>
+                        </div>
+                        
+                        <!-- Plan Type Display -->
+                        <div id="historyPlanTypeContainer" class="plan-type-display" style="display: none;">
+                            <div class="plan-type-card">
+                                <div class="plan-type-icon-wrapper">
+                                    <span id="historyPlanTypeIcon" class="plan-type-emoji">📅</span>
+                                </div>
+                                <div class="plan-type-info">
+                                    <span id="historyPlanTypeLabel" class="plan-type-label">Regular Study</span>
+                                    <span id="historyPlanTypeDetail" class="plan-type-detail">No additional details</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="plan-mood-display" id="historyMoodSection">
+                            <div class="mood-card-compact">
+                                <div class="mood-emoji-large" id="historyMoodEmoji">🤔</div>
+                                <div class="mood-details">
+                                    <div class="mood-name" id="historyMoodName">Not Set</div>
+                                    <div class="mood-energy" id="historyMoodEnergy">
+                                        <i class="fas fa-bolt"></i> Energy: --/5
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="plan-stats-grid">
+                            <div class="stat-item-compact">
+                                <span class="stat-icon"><i class="fas fa-check-circle"></i></span>
+                                <div>
+                                    <span class="stat-value" id="historyCompletion">--</span>
+                                    <span class="stat-label">Completion</span>
+                                </div>
+                            </div>
+                            <div class="stat-item-compact">
+                                <span class="stat-icon"><i class="fas fa-tasks"></i></span>
+                                <div>
+                                    <span class="stat-value" id="historyTasks">--</span>
+                                    <span class="stat-label">Tasks</span>
+                                </div>
+                            </div>
+                            <div class="stat-item-compact">
+                                <span class="stat-icon"><i class="fas fa-clock"></i></span>
+                                <div>
+                                    <span class="stat-value" id="historyHours">--</span>
+                                    <span class="stat-label">Hours</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Status -->
+                        <div class="plan-status-display">
+                            <span class="status-label">Status</span>
+                            <span class="status-value" id="historyStatusDisplay">--</span>
+                        </div>
+                        
+                        <!-- Action Buttons -->
+                        <div class="plan-actions" id="planActions" style="display: none;">
+                            <button class="btn-edit-plan" onclick="openEditPlanModal()">
+                                <i class="fas fa-edit"></i> Edit Plan
+                            </button>
+                            <button class="btn-delete-plan" onclick="confirmDeletePlan()">
+                                <i class="fas fa-trash-alt"></i> Delete
+                            </button>
+                        </div>
+                    </div>
                 </div>
-                <div class="history-stat-item">
-                    <span class="stat-value" id="historyTasks">--</span>
-                    <span class="stat-label">Tasks</span>
-                </div>
-                <div class="history-stat-item">
-                    <span class="stat-value" id="historyHours">--</span>
-                    <span class="stat-label">Hours</span>
+
+                <!-- RIGHT PANEL - Tasks List -->
+                <div class="history-right-panel">
+                    <div class="panel-section tasks-section-panel">
+                        <div class="panel-section-header">
+                            <i class="fas fa-tasks"></i>
+                            <span>Tasks</span>
+                            <span class="task-count-badge" id="historyTaskCount">0</span>
+                        </div>
+                        
+                        <div id="historyTasksContainer" class="tasks-container">
+                            <div class="history-loading" id="historyLoading">
+                                <div class="spinner"></div>
+                                <p>Loading tasks...</p>
+                            </div>
+                            <div id="historyTasksList" style="display: none;"></div>
+                            <div class="history-empty-state" id="historyEmptyState" style="display: none;">
+                                <i class="fas fa-calendar-day"></i>
+                                <p id="historyEmptyMessage">No tasks for this date.</p>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
+        </div>
+    </div>
+    <div class="modal-overlay future-plan-modal" id="futurePlanModal">
+        <div class="modal-box future-plan-box">
+            <button class="modal-close-btn" onclick="closeFuturePlanModal()">
+                <i class="fas fa-times"></i>
+            </button>
+            <div class="modal-icon">📅</div>
+            <div class="modal-title">Plan a Future Day</div>
+            <div class="modal-message" id="futurePlanModalSubtitle">Schedule what you want to do on this date</div>
 
-            <!-- Mood Section -->
-            <div class="history-mood-section" id="historyMoodSection">
-                <span class="mood-emoji" id="historyMoodEmoji">🤔</span>
-                <div class="mood-info">
-                    <div class="mood-name" id="historyMoodName">Not Set</div>
-                    <div class="mood-energy" id="historyMoodEnergy">⚡ Energy: --/5</div>
+            <form id="futurePlanForm" onsubmit="createFuturePlan(event)">
+                {% csrf_token %}
+
+                <div class="form-group">
+                    <label for="futureDate"><i class="fas fa-calendar"></i> Date</label>
+                    <input type="date" id="futureDate" min="{{ today|date:'Y-m-d' }}" class="form-control" required>
+                </div>
+
+                <div class="form-group">
+                    <label><i class="fas fa-layer-group"></i> Plan Type</label>
+                    <div class="plan-type-selector" role="radiogroup" aria-label="Plan type">
+                        <button type="button" class="plan-type-option active" data-type="REGULAR" onclick="selectPlanType('REGULAR')">
+                            <span class="plan-type-icon">📚</span>
+                            <span>Regular</span>
+                        </button>
+                        <button type="button" class="plan-type-option" data-type="NON_STUDY" onclick="selectPlanType('NON_STUDY')">
+                            <span class="plan-type-icon">😴</span>
+                            <span>Non-Study</span>
+                        </button>
+                        <button type="button" class="plan-type-option" data-type="MOCK_TEST" onclick="selectPlanType('MOCK_TEST')">
+                            <span class="plan-type-icon">📝</span>
+                            <span>Mock Test</span>
+                        </button>
+                        <button type="button" class="plan-type-option" data-type="CUSTOM" onclick="selectPlanType('CUSTOM')">
+                            <span class="plan-type-icon">🎨</span>
+                            <span>Custom</span>
+                        </button>
+                    </div>
+                    <select id="futurePlanType" class="visually-hidden-select" onchange="togglePlanTypeFields()">
+                        <option value="REGULAR">Regular Study</option>
+                        <option value="NON_STUDY">Non-Study Day</option>
+                        <option value="MOCK_TEST">Mock Test</option>
+                        <option value="CUSTOM">Custom Day</option>
+                    </select>
+                </div>
+
+                <div id="regularFields" class="plan-type-fields">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="futureMood"><i class="fas fa-face-smile"></i> Mood</label>
+                            <select id="futureMood" class="form-control">
+                                {% for mood in mood_choices %}
+                                <option value="{{ mood.value }}">{{ mood.emoji }} {{ mood.label }}</option>
+                                {% endfor %}
+                            </select>
+                            <p class="field-hint">Stressed / Tired moods auto-mark the day as a Recovery day on the calendar.</p>
+                        </div>
+                        <div class="form-group">
+                            <label for="futureHours"><i class="fas fa-clock"></i> Study Hours</label>
+                            <input type="number" id="futureHours" min="1" max="10" step="0.5" value="4" class="form-control">
+                        </div>
+                    </div>
+                </div>
+
+                <div id="nonStudyFields" class="plan-type-fields" style="display: none;">
+                    <div class="form-group">
+                        <label for="nonStudyReason"><i class="fas fa-circle-question"></i> Reason</label>
+                        <select id="nonStudyReason" class="form-control">
+                            <option value="Holiday">🏖️ Holiday</option>
+                            <option value="Festival">✨ Festival</option>
+                            <option value="Travel">✈️ Travel</option>
+                            <option value="Exam">📝 Exam Day</option>
+                            <option value="Rest">🛌 Rest Day</option>
+                            <option value="Other">📌 Other</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="mockTestFields" class="plan-type-fields" style="display: none;">
+    <!-- Dynamic Subject Selection -->
+    <div class="form-group">
+        <label><i class="fas fa-book"></i> Select Subjects</label>
+        <div class="subject-checkbox-group" id="mockSubjectGroup">
+            <div id="mockSubjectCheckboxes" class="subject-checkbox-grid">
+                <!-- Dynamically populated -->
+                <div class="subject-loading">
+                    <i class="fas fa-spinner fa-spin"></i>
+                    <span>Loading subjects...</span>
                 </div>
             </div>
+            <p class="field-hint" id="mockSubjectHint">Select one or more subjects for your mock test. Duration will be distributed across selected subjects.</p>
+        </div>
+    </div>
+    <div class="form-row">
+        <div class="form-group">
+            <label for="mockDuration"><i class="fas fa-hourglass-half"></i> Total Duration (hours)</label>
+            <input type="number" id="mockDuration" min="1" max="6" step="0.5" value="3" class="form-control">
+        </div>
+        <div class="form-group">
+            <label for="mockTestName"><i class="fas fa-tag"></i> Test Name (Optional)</label>
+            <input type="text" id="mockTestName" placeholder="e.g., Full Syllabus Test" class="form-control">
+        </div>
+    </div>
+</div>
 
-            <!-- Tasks List -->
-            <div id="historyTasksContainer">
-                <div class="history-loading" id="historyLoading">
-                    <div class="spinner"></div>
-                    <p>Loading history...</p>
+                <div id="customFields" class="plan-type-fields" style="display: none;">
+                    <div class="form-group">
+                        <label for="customTitle"><i class="fas fa-tag"></i> Custom Title</label>
+                        <input type="text" id="customTitle" placeholder="e.g., Project Work" class="form-control">
+                    </div>
+                    <div class="form-group">
+                        <label for="customDescription"><i class="fas fa-align-left"></i> Description</label>
+                        <textarea id="customDescription" rows="2" placeholder="What do you want to do?" class="form-control"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label for="customHours"><i class="fas fa-clock"></i> Estimated Hours</label>
+                        <input type="number" id="customHours" min="0" max="10" step="0.5" value="2" class="form-control">
+                    </div>
                 </div>
-                <div id="historyTasksList" style="display: none;"></div>
-                <div class="history-empty-state" id="historyEmptyState" style="display: none;">
-                    <i class="fas fa-calendar-day"></i>
-                    <p id="historyEmptyMessage">No activity recorded for this date.</p>
+
+                <div class="modal-actions future-plan-actions">
+                    <button type="button" class="btn btn-secondary" onclick="closeFuturePlanModal()">Cancel</button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-calendar-plus"></i> Create Plan
+                    </button>
                 </div>
+            </form>
+        </div>
+    </div>
+    <div class="modal-overlay" id="editPlanModal">
+        <div class="modal-box future-plan-box" style="max-width: 550px;">
+            <button class="modal-close-btn" onclick="closeEditPlanModal()">
+                <i class="fas fa-times"></i>
+            </button>
+            <div class="modal-icon">✏️</div>
+            <div class="modal-title">Edit Plan</div>
+            <div class="modal-message" id="editPlanModalSubtitle">Update your plan for this date</div>
+
+            <form id="editPlanForm" onsubmit="updatePlan(event)">
+                {% csrf_token %}
+
+                <input type="hidden" id="editPlanDate" value="">
+
+                <div class="form-group">
+                    <label><i class="fas fa-layer-group"></i> Plan Type</label>
+                    <div class="plan-type-selector" role="radiogroup" aria-label="Plan type">
+                        <button type="button" class="plan-type-option active" data-type="REGULAR" onclick="selectEditPlanType('REGULAR')">
+                            <span class="plan-type-icon">📚</span>
+                            <span>Regular</span>
+                        </button>
+                        <button type="button" class="plan-type-option" data-type="NON_STUDY" onclick="selectEditPlanType('NON_STUDY')">
+                            <span class="plan-type-icon">😴</span>
+                            <span>Non-Study</span>
+                        </button>
+                        <button type="button" class="plan-type-option" data-type="MOCK_TEST" onclick="selectEditPlanType('MOCK_TEST')">
+                            <span class="plan-type-icon">📝</span>
+                            <span>Mock Test</span>
+                        </button>
+                        <button type="button" class="plan-type-option" data-type="CUSTOM" onclick="selectEditPlanType('CUSTOM')">
+                            <span class="plan-type-icon">🎨</span>
+                            <span>Custom</span>
+                        </button>
+                    </div>
+                    <select id="editPlanType" class="visually-hidden-select" onchange="toggleEditPlanTypeFields()">
+                        <option value="REGULAR">Regular Study</option>
+                        <option value="NON_STUDY">Non-Study Day</option>
+                        <option value="MOCK_TEST">Mock Test</option>
+                        <option value="CUSTOM">Custom Day</option>
+                    </select>
+                </div>
+
+                <div id="editRegularFields" class="plan-type-fields">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="editMood"><i class="fas fa-face-smile"></i> Mood</label>
+                            <select id="editMood" class="form-control">
+                                {% for mood in mood_choices %}
+                                <option value="{{ mood.value }}">{{ mood.emoji }} {{ mood.label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="editHours"><i class="fas fa-clock"></i> Study Hours</label>
+                            <input type="number" id="editHours" min="1" max="10" step="0.5" value="4" class="form-control">
+                        </div>
+                    </div>
+                </div>
+
+                <div id="editNonStudyFields" class="plan-type-fields" style="display: none;">
+                    <div class="form-group">
+                        <label for="editNonStudyReason"><i class="fas fa-circle-question"></i> Reason</label>
+                        <select id="editNonStudyReason" class="form-control">
+                            <option value="Holiday">🏖️ Holiday</option>
+                            <option value="Festival">✨ Festival</option>
+                            <option value="Travel">✈️ Travel</option>
+                            <option value="Exam">📝 Exam Day</option>
+                            <option value="Rest">🛌 Rest Day</option>
+                            <option value="Other">📌 Other</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="editMockTestFields" class="plan-type-fields" style="display: none;">
+    <div class="form-group">
+        <label><i class="fas fa-book"></i> Select Subjects</label>
+        <div class="subject-checkbox-group" id="editMockSubjectGroup">
+            <div id="editMockSubjectCheckboxes" class="subject-checkbox-grid">
+                <div class="subject-loading">
+                    <i class="fas fa-spinner fa-spin"></i>
+                    <span>Loading subjects...</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="form-row">
+        <div class="form-group">
+            <label for="editMockDuration"><i class="fas fa-hourglass-half"></i> Total Duration (hours)</label>
+            <input type="number" id="editMockDuration" min="1" max="6" step="0.5" value="3" class="form-control">
+        </div>
+        <div class="form-group">
+            <label for="editMockTestName"><i class="fas fa-tag"></i> Test Name (Optional)</label>
+            <input type="text" id="editMockTestName" placeholder="e.g., Full Syllabus Test" class="form-control">
+        </div>
+    </div>
+</div>
+
+                <div id="editCustomFields" class="plan-type-fields" style="display: none;">
+                    <div class="form-group">
+                        <label for="editCustomTitle"><i class="fas fa-tag"></i> Custom Title</label>
+                        <input type="text" id="editCustomTitle" placeholder="e.g., Project Work" class="form-control">
+                    </div>
+                    <div class="form-group">
+                        <label for="editCustomDescription"><i class="fas fa-align-left"></i> Description</label>
+                        <textarea id="editCustomDescription" rows="2" placeholder="What do you want to do?" class="form-control"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label for="editCustomHours"><i class="fas fa-clock"></i> Estimated Hours</label>
+                        <input type="number" id="editCustomHours" min="0" max="10" step="0.5" value="2" class="form-control">
+                    </div>
+                </div>
+
+                <div class="modal-actions future-plan-actions" style="margin-top: 1rem;">
+                    <button type="button" class="btn btn-secondary" onclick="closeEditPlanModal()">Cancel</button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save"></i> Update Plan
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Delete Confirmation Modal -->
+    <div class="modal-overlay" id="deleteConfirmModal">
+        <div class="modal-box" style="max-width: 400px;">
+            <button class="modal-close-btn" onclick="closeDeleteConfirmModal()">
+                <i class="fas fa-times"></i>
+            </button>
+            <div class="modal-icon">⚠️</div>
+            <div class="modal-title">Delete Plan?</div>
+            <div class="modal-message" id="deleteConfirmMessage">
+                Are you sure you want to delete this plan?<br>
+                <span style="color: var(--gray); font-size: 0.85rem;">This action cannot be undone.</span>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" onclick="closeDeleteConfirmModal()">Cancel</button>
+                <button class="btn btn-danger" onclick="confirmDeletePlanAction()">
+                    <i class="fas fa-trash-alt"></i> Delete
+                </button>
             </div>
         </div>
     </div>
@@ -270,6 +605,9 @@
     <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
 
     <script>
+        let currentHistoryDate = null;
+        let currentHistoryPlanId = null;
+
         function showLogoutModal() {
             document.getElementById('logoutModal').style.display = 'flex';
         }
@@ -297,11 +635,53 @@
         });
 
         function prevMonth() {
-            showToast('📅 Previous month - coming soon!', 'info');
+            const monthHeader = document.querySelector('.month-nav span');
+            if (!monthHeader) return;
+
+            const parts = monthHeader.textContent.trim().split(' ');
+            const monthName = parts[0];
+            const year = parseInt(parts[1]);
+
+            const monthIndex = ['January', 'February', 'March', 'April', 'May', 'June',
+                'July', 'August', 'September', 'October', 'November', 'December']
+                .indexOf(monthName);
+
+            let newMonth = monthIndex;
+            let newYear = year;
+
+            if (newMonth === 0) {
+                newMonth = 11;
+                newYear = year - 1;
+            } else {
+                newMonth = newMonth - 1;
+            }
+
+            window.location.href = `/plans/?month=${newMonth + 1}&year=${newYear}`;
         }
 
         function nextMonth() {
-            showToast('📅 Next month - coming soon!', 'info');
+            const monthHeader = document.querySelector('.month-nav span');
+            if (!monthHeader) return;
+
+            const parts = monthHeader.textContent.trim().split(' ');
+            const monthName = parts[0];
+            const year = parseInt(parts[1]);
+
+            const monthIndex = ['January', 'February', 'March', 'April', 'May', 'June',
+                'July', 'August', 'September', 'October', 'November', 'December']
+                .indexOf(monthName);
+
+            let newMonth = monthIndex;
+            let newYear = year;
+
+            if (newMonth === 11) {
+                newMonth = 0;
+                newYear = year + 1;
+            } else {
+                newMonth = newMonth + 1;
+            }
+
+            window.location.href = `/plans/?month=${newMonth + 1}&year=${newYear}`;
         }
 
         function showToast(message, type = 'info') {
@@ -342,7 +722,18 @@
             }, 3000);
         }
 
-        let currentHistoryDate = null;
+        // ============================================================
+        // DAY CLICK ROUTER
+        // Future date + no plan -> open future plan modal (prefilled)
+        // Everything else       -> open date history modal
+        // ============================================================
+        function handleDayClick(dateStr, isFuture, hasPlan) {
+            if (isFuture && !hasPlan) {
+                openFuturePlanModal(dateStr);
+            } else {
+                showDateHistory(dateStr);
+            }
+        }
 
         function showDateHistory(dateStr) {
             currentHistoryDate = dateStr;
@@ -350,22 +741,23 @@
             const loading = document.getElementById('historyLoading');
             const tasksList = document.getElementById('historyTasksList');
             const emptyState = document.getElementById('historyEmptyState');
+            const planActions = document.getElementById('planActions');
 
+            // Reset
             loading.style.display = 'block';
             tasksList.style.display = 'none';
             tasksList.innerHTML = '';
             emptyState.style.display = 'none';
+            planActions.style.display = 'none';
+            currentHistoryPlanId = null;
 
-            
             modal.style.display = 'flex';
 
-            
             const dateObj = new Date(dateStr + 'T00:00:00');
             const options = { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' };
             document.getElementById('historyDateDisplay').textContent = dateObj.toLocaleDateString('en-US', options);
             document.getElementById('historyDayDisplay').textContent = dateObj.toLocaleDateString('en-US', { weekday: 'short' });
 
-            // Fetch data
             const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
 
             fetch(`/plans/date-history/?date=${dateStr}`, {
@@ -375,372 +767,1105 @@
                     'Content-Type': 'application/json',
                 }
             })
-                .then(response => response.json())
-                .then(data => {
-                    loading.style.display = 'none';
+            .then(response => response.json())
+            .then(data => {
+                loading.style.display = 'none';
 
-                    if (data.status === 'error') {
-                        showToast('❌ ' + data.message, 'error');
-                        emptyState.style.display = 'block';
-                        document.getElementById('historyEmptyMessage').textContent = data.message || 'Error loading history.';
-                        return;
-                    }
-
-                    // Update status badge
-                    const statusBadge = document.getElementById('historyStatusBadge');
-                    if (data.is_future) {
-                        statusBadge.textContent = 'Future';
-                        statusBadge.className = 'status-badge future';
-                    } else if (data.is_archived) {
-                        statusBadge.textContent = 'Archived';
-                        statusBadge.className = 'status-badge archived';
-                    } else if (data.has_full_plan) {
-                        const status = data.status?.display || 'Unknown';
-                        statusBadge.textContent = status;
-                        statusBadge.className = `status-badge ${status.toLowerCase()}`;
-                    } else if (data.has_plan) {
-                        statusBadge.textContent = 'No Plan';
-                        statusBadge.className = 'status-badge pending';
-                    } else {
-                        statusBadge.textContent = 'No Activity';
-                        statusBadge.className = 'status-badge pending';
-                    }
-
-                    // Update stats
-                    const completion = data.completion_percentage || 0;
-                    document.getElementById('historyCompletion').textContent = completion > 0 ? `${Math.round(completion)}%` : '--';
-                    document.getElementById('historyTasks').textContent = data.total_tasks || 0;
-                    document.getElementById('historyHours').textContent = data.study_hours ? `${data.study_hours}h` : '--';
-
-                    // Update mood
-                    if (data.mood) {
-                        document.getElementById('historyMoodEmoji').textContent = data.mood.emoji || '🤔';
-                        document.getElementById('historyMoodName').textContent = data.mood.display || 'Not Set';
-                        document.getElementById('historyMoodEnergy').textContent = `⚡ Energy: ${data.mood.energy || 3}/5`;
-                        document.getElementById('historyMoodSection').style.display = 'flex';
-                    } else {
-                        document.getElementById('historyMoodSection').style.display = 'none';
-                    }
-
-                    // Update tasks
-                    const tasks = data.tasks || [];
-                    if (tasks.length > 0) {
-                        tasksList.style.display = 'block';
-                        let tasksHTML = '<div class="history-tasks-list">';
-                        tasks.forEach(task => {
-                            const isCompleted = task.is_completed || false;
-                            const statusIcon = isCompleted ? '✅' : '⏳';
-                            const statusClass = isCompleted ? 'completed' : '';
-                            tasksHTML += `
-                    <div class="history-task-item ${statusClass}">
-                        <span class="task-status-icon ${isCompleted ? 'done' : 'pending'}">${statusIcon}</span>
-                        <span class="task-title">${task.title || 'Untitled Task'}</span>
-                        ${task.subject ? `<span class="task-subject">${task.subject}</span>` : ''}
-                        <span class="task-hours">${task.estimated_hours || 0}h</span>
-                    </div>
-                `;
-                        });
-                        tasksHTML += '</div>';
-                        tasksList.innerHTML = tasksHTML;
-                    } else if (data.has_full_plan) {
-                        // Plan exists but no tasks (shouldn't happen, but handle gracefully)
-                        emptyState.style.display = 'block';
-                        document.getElementById('historyEmptyMessage').textContent = 'No tasks found for this date.';
-                    } else if (data.is_future) {
-                        emptyState.style.display = 'block';
-                        document.getElementById('historyEmptyMessage').textContent = 'This date is in the future. Come back later!';
-                    } else {
-                        emptyState.style.display = 'block';
-                        document.getElementById('historyEmptyMessage').textContent = data.message || 'No activity recorded for this date.';
-                    }
-                })
-                .catch(error => {
-                    console.error('Error fetching date history:', error);
-                    loading.style.display = 'none';
+                if (data.status === 'error') {
+                    showToast('❌ ' + data.message, 'error');
                     emptyState.style.display = 'block';
-                    document.getElementById('historyEmptyMessage').textContent = 'Error loading history. Please try again.';
-                    showToast('❌ Error loading history', 'error');
-                });
+                    document.getElementById('historyEmptyMessage').textContent = data.message || 'Error loading history.';
+                    return;
+                }
+
+                // --- Store plan ID for edit/delete ---
+                if (data.has_full_plan && data.plan_id) {
+                    currentHistoryPlanId = data.plan_id;
+                }
+
+                // --- Update Header ---
+                const statusBadge = document.getElementById('historyStatusBadge');
+                if (data.is_future) {
+                    statusBadge.textContent = 'Future';
+                    statusBadge.className = 'status-badge future';
+                } else if (data.is_archived) {
+                    statusBadge.textContent = 'Archived';
+                    statusBadge.className = 'status-badge archived';
+                } else if (data.has_full_plan) {
+                    const status = data.status?.display || 'Unknown';
+                    statusBadge.textContent = status;
+                    statusBadge.className = `status-badge ${status.toLowerCase()}`;
+                } else if (data.has_plan) {
+                    statusBadge.textContent = 'No Plan';
+                    statusBadge.className = 'status-badge pending';
+                } else {
+                    statusBadge.textContent = 'No Activity';
+                    statusBadge.className = 'status-badge pending';
+                }
+
+                // --- Update Stats ---
+                const completion = data.completion_percentage || 0;
+                document.getElementById('historyCompletion').textContent = completion > 0 ? `${Math.round(completion)}%` : '--';
+                document.getElementById('historyTasks').textContent = data.total_tasks || 0;
+                document.getElementById('historyHours').textContent = data.study_hours ? `${data.study_hours}h` : '--';
+                document.getElementById('historyTaskCount').textContent = data.total_tasks || 0;
+
+                // --- Update Status Display ---
+                const statusDisplay = document.getElementById('historyStatusDisplay');
+                if (data.is_future) {
+                    statusDisplay.textContent = '📅 Future Date';
+                    statusDisplay.style.color = '#9C88FF';
+                } else if (data.is_archived) {
+                    statusDisplay.textContent = '📦 Archived';
+                    statusDisplay.style.color = '#FFA94D';
+                } else if (data.has_full_plan) {
+                    const status = data.status?.display || 'Unknown';
+                    statusDisplay.textContent = status;
+                    statusDisplay.style.color = status === 'Completed' ? '#4CAF50' : '#6C63FF';
+                } else {
+                    statusDisplay.textContent = '⏳ No Activity';
+                    statusDisplay.style.color = 'var(--gray)';
+                }
+
+                // --- Update Mood ---
+                const moodSection = document.getElementById('historyMoodSection');
+                if (data.mood) {
+                    document.getElementById('historyMoodEmoji').textContent = data.mood.emoji || '🤔';
+                    document.getElementById('historyMoodName').textContent = data.mood.display || 'Not Set';
+                    document.getElementById('historyMoodEnergy').innerHTML = `<i class="fas fa-bolt"></i> Energy: ${data.mood.energy || 3}/5`;
+                    moodSection.style.display = 'block';
+
+                    const isRecovery = ['Stressed', 'Tired'].includes(data.mood.display) || (data.mood.energy && data.mood.energy <= 2);
+                    moodSection.classList.toggle('recovery', !!isRecovery);
+                } else {
+                    moodSection.style.display = 'none';
+                    moodSection.classList.remove('recovery');
+                }
+
+                // --- Update Plan Type ---
+                const planTypeContainer = document.getElementById('historyPlanTypeContainer');
+                if (data.plan_type && data.plan_type !== 'REGULAR') {
+                    planTypeContainer.style.display = 'block';
+
+                    const typeIcons = {
+                        'NON_STUDY': '😴',
+                        'MOCK_TEST': '📝',
+                        'CUSTOM': '🎨'
+                    };
+                    const typeLabels = {
+                        'NON_STUDY': 'Non-Study Day',
+                        'MOCK_TEST': 'Mock Test',
+                        'CUSTOM': 'Custom Day'
+                    };
+                    const typeColors = {
+                        'NON_STUDY': '#4CAF50',
+                        'MOCK_TEST': '#FF6B6B',
+                        'CUSTOM': '#9C88FF'
+                    };
+
+                    const icon = typeIcons[data.plan_type] || '📅';
+                    const label = typeLabels[data.plan_type] || data.plan_type;
+                    const color = typeColors[data.plan_type] || 'var(--primary)';
+
+                    document.getElementById('historyPlanTypeIcon').textContent = icon;
+                    document.getElementById('historyPlanTypeLabel').textContent = label;
+                    document.getElementById('historyPlanTypeLabel').style.color = color;
+
+                    let detailText = '';
+                    if (data.plan_type === 'NON_STUDY') {
+                        detailText = `Reason: ${data.non_study_reason || 'Not specified'}`;
+                    } else if (data.plan_type === 'MOCK_TEST') {
+                        detailText = `Subject: ${data.mock_test_subject || 'General'} | Duration: ${data.mock_test_duration || 3}h`;
+                    } else if (data.plan_type === 'CUSTOM') {
+                        detailText = data.custom_title || 'Custom Activity';
+                    }
+                    document.getElementById('historyPlanTypeDetail').textContent = detailText;
+                } else {
+                    planTypeContainer.style.display = 'none';
+                }
+
+                // --- Show/Hide Action Buttons ---
+                if (data.has_full_plan && data.is_future) { 
+                    planActions.style.display = 'flex';
+                } else {
+                    planActions.style.display = 'none';
+                }
+
+                // --- Update Tasks (Right Panel) ---
+                const tasks = data.tasks || [];
+                if (tasks.length > 0) {
+                    tasksList.style.display = 'block';
+                    let tasksHTML = '<div class="history-tasks-list">';
+                    tasks.forEach(task => {
+                        const isCompleted = task.is_completed || false;
+                        const statusIcon = isCompleted ? '✅' : '⏳';
+                        const statusClass = isCompleted ? 'completed' : '';
+                        tasksHTML += `
+                            <div class="history-task-item ${statusClass}">
+                                <span class="task-status-icon ${isCompleted ? 'done' : 'pending'}">${statusIcon}</span>
+                                <span class="task-title">${task.title || 'Untitled Task'}</span>
+                                ${task.subject ? `<span class="task-subject">${task.subject}</span>` : ''}
+                                <span class="task-hours">${task.estimated_hours || 0}h</span>
+                            </div>
+                        `;
+                    });
+                    tasksHTML += '</div>';
+                    tasksList.innerHTML = tasksHTML;
+                } else if (data.has_full_plan) {
+                    emptyState.style.display = 'block';
+                    document.getElementById('historyEmptyMessage').textContent = 'No tasks found for this date.';
+                } else if (data.is_future) {
+                    emptyState.style.display = 'block';
+                    document.getElementById('historyEmptyMessage').textContent = 'This date is in the future. Come back later!';
+                } else {
+                    emptyState.style.display = 'block';
+                    document.getElementById('historyEmptyMessage').textContent = data.message || 'No activity recorded for this date.';
+                }
+            })
+            .catch(error => {
+                console.error('Error fetching date history:', error);
+                loading.style.display = 'none';
+                emptyState.style.display = 'block';
+                document.getElementById('historyEmptyMessage').textContent = 'Error loading history. Please try again.';
+                showToast('❌ Error loading history', 'error');
+            });
         }
 
         function closeDateHistory() {
             document.getElementById('dateHistoryModal').style.display = 'none';
             currentHistoryDate = null;
+            currentHistoryPlanId = null;
         }
 
-        // Close modal on overlay click
         document.getElementById('dateHistoryModal').addEventListener('click', function (e) {
             if (e.target === this) {
                 closeDateHistory();
             }
         });
 
-        // Close modal on Escape key
-        document.addEventListener('keydown', function (e) {
-            if (e.key === 'Escape') {
-                closeDateHistory();
+        // ============================================================
+        // FUTURE PLAN FUNCTIONS
+        // ============================================================
+
+        function openFuturePlanModal(dateStr) {
+            document.getElementById('futurePlanModal').style.display = 'flex';
+            document.getElementById('futureDate').value = dateStr;
+            selectPlanType('REGULAR');
+
+            const dateObj = new Date(dateStr + 'T00:00:00');
+            const options = { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' };
+            document.getElementById('futurePlanModalSubtitle').textContent =
+                `Schedule what you want to do on ${dateObj.toLocaleDateString('en-US', options)}`;
+        }
+
+        function closeFuturePlanModal() {
+            document.getElementById('futurePlanModal').style.display = 'none';
+        }
+
+        function selectPlanType(planType) {
+            document.getElementById('futurePlanType').value = planType;
+            document.querySelectorAll('#futurePlanModal .plan-type-option').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.type === planType);
+            });
+            togglePlanTypeFields();
+        }
+
+        function togglePlanTypeFields() {
+            const planType = document.getElementById('futurePlanType').value;
+
+            document.querySelectorAll('#futurePlanModal .plan-type-fields').forEach(el => {
+                el.style.display = 'none';
+            });
+
+            if (planType === 'REGULAR') {
+                document.getElementById('regularFields').style.display = 'block';
+            } else if (planType === 'NON_STUDY') {
+                document.getElementById('nonStudyFields').style.display = 'block';
+            } else if (planType === 'MOCK_TEST') {
+                document.getElementById('mockTestFields').style.display = 'block';
+            } else if (planType === 'CUSTOM') {
+                document.getElementById('customFields').style.display = 'block';
             }
+        }
+
+        function createFuturePlan(event) {
+            event.preventDefault();
+
+            const date = document.getElementById('futureDate').value;
+            const planType = document.getElementById('futurePlanType').value;
+            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+
+            if (!date) {
+                showToast('Please select a date.', 'warning');
+                return;
+            }
+
+            let payload = {
+                date: date,
+                plan_type: planType
+            };
+
+            if (planType === 'REGULAR') {
+                payload.mood = document.getElementById('futureMood').value;
+                payload.hours = parseFloat(document.getElementById('futureHours').value);
+            } else if (planType === 'NON_STUDY') {
+                payload.reason = document.getElementById('nonStudyReason').value;
+            } else if (planType === 'MOCK_TEST') {
+                payload.subject = document.getElementById('mockSubject').value || 'General';
+                payload.duration = parseFloat(document.getElementById('mockDuration').value);
+            } else if (planType === 'CUSTOM') {
+                payload.custom_title = document.getElementById('customTitle').value || 'Custom Day';
+                payload.custom_description = document.getElementById('customDescription').value;
+                payload.hours = parseFloat(document.getElementById('customHours').value);
+            }
+
+            showLoader('Creating future plan...');
+
+            fetch('/api/future-plan/create/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify(payload)
+            })
+            .then(response => response.json())
+            .then(data => {
+                hideLoader();
+                if (data.status === 'success') {
+                    showToast('✅ ' + data.message, 'success');
+                    closeFuturePlanModal();
+                    setTimeout(() => window.location.reload(), 1000);
+                } else {
+                    showToast('❌ ' + data.message, 'error');
+                }
+            })
+            .catch(error => {
+                hideLoader();
+                console.error('Error:', error);
+                showToast('❌ Something went wrong.', 'error');
+            });
+        }
+
+        function showLoader(text) {
+            const overlay = document.getElementById('loaderOverlay');
+            if (overlay) {
+                overlay.style.display = 'flex';
+                const textEl = overlay.querySelector('.loader-text');
+                if (textEl) textEl.textContent = text || 'Loading...';
+            } else {
+                const loader = document.createElement('div');
+                loader.id = 'loaderOverlay';
+                loader.style.cssText = 'position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); backdrop-filter: blur(8px); z-index: 99999; display: flex; justify-content: center; align-items: center; flex-direction: column;';
+                loader.innerHTML = `
+                    <div style="background: var(--dark-card); padding: 2rem 3rem; border-radius: 18px; text-align: center; border: 1px solid var(--border-soft);">
+                        <div style="width: 48px; height: 48px; border: 3px solid var(--border-soft); border-top: 3px solid var(--primary); border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 1rem;"></div>
+                        <div class="loader-text" style="color: var(--white); font-size: 1rem;">${text || 'Loading...'}</div>
+                    </div>
+                `;
+                document.body.appendChild(loader);
+            }
+        }
+
+        function hideLoader() {
+            const overlay = document.getElementById('loaderOverlay');
+            if (overlay) {
+                overlay.style.display = 'none';
+            }
+        }
+
+        // ============================================================
+        // EDIT/DELETE PLAN FUNCTIONS
+        // ============================================================
+
+        let currentEditPlanDate = null;
+
+        function openEditPlanModal() {
+            const planId = currentHistoryPlanId;
+            if (!planId) {
+                showToast('No plan selected to edit.', 'warning');
+                return;
+            }
+            
+            // Close history modal
+            document.getElementById('dateHistoryModal').style.display = 'none';
+            
+            showLoader('Loading plan details...');
+            
+            fetch(`/api/plan/edit-data/?date=${currentHistoryDate}`, {
+                method: 'GET',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                hideLoader();
+                if (data.status === 'success') {
+                    const plan = data.plan;
+                    
+                    // Store the date for the update
+                    currentEditPlanDate = plan.plan_date;
+                    document.getElementById('editPlanDate').value = plan.plan_date;
+                    
+                    // Set date in subtitle
+                    const dateObj = new Date(plan.plan_date + 'T00:00:00');
+                    const options = { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' };
+                    document.getElementById('editPlanModalSubtitle').textContent = 
+                        `Update your plan for ${dateObj.toLocaleDateString('en-US', options)}`;
+                    
+                    // Set plan type
+                    selectEditPlanType(plan.plan_type);
+                    
+                    // Populate fields based on plan type
+                    if (plan.plan_type === 'REGULAR') {
+                        document.getElementById('editMood').value = plan.mood_at_creation || 'NEUTRAL';
+                        document.getElementById('editHours').value = plan.total_study_hours || 4;
+                    } else if (plan.plan_type === 'NON_STUDY') {
+                        document.getElementById('editNonStudyReason').value = plan.non_study_reason || 'Other';
+                    } else if (plan.plan_type === 'MOCK_TEST') {
+                        document.getElementById('editMockSubject').value = plan.mock_test_subject || '';
+                        document.getElementById('editMockDuration').value = plan.mock_test_duration || 3;
+                    } else if (plan.plan_type === 'CUSTOM') {
+                        document.getElementById('editCustomTitle').value = plan.custom_title || '';
+                        document.getElementById('editCustomDescription').value = plan.custom_description || '';
+                        document.getElementById('editCustomHours').value = plan.total_study_hours || 2;
+                    }
+                    
+                    document.getElementById('editPlanModal').style.display = 'flex';
+                } else {
+                    showToast('❌ ' + data.message, 'error');
+                }
+            })
+            .catch(error => {
+                hideLoader();
+                console.error('Error:', error);
+                showToast('❌ Error loading plan details.', 'error');
+            });
+        }
+
+        function closeEditPlanModal() {
+            document.getElementById('editPlanModal').style.display = 'none';
+            currentEditPlanDate = null;
+        }
+
+        function selectEditPlanType(planType) {
+            document.getElementById('editPlanType').value = planType;
+            document.querySelectorAll('#editPlanModal .plan-type-option').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.type === planType);
+            });
+            toggleEditPlanTypeFields();
+        }
+
+
+        // ============================================================
+// DYNAMIC SUBJECT LOADER
+// ============================================================
+
+let loadedSubjects = [];
+let loadedEditSubjects = [];
+
+function loadMockSubjects() {
+    const container = document.getElementById('mockSubjectCheckboxes');
+    if (!container) return;
+    
+    // Show loading state
+    container.innerHTML = `
+        <div class="subject-loading">
+            <i class="fas fa-spinner fa-spin"></i>
+            <span>Loading subjects...</span>
+        </div>
+    `;
+    
+    const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+    
+    fetch('/api/user-subjects/', {
+        method: 'GET',
+        headers: {
+            'X-CSRFToken': csrfToken,
+            'Content-Type': 'application/json',
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.status === 'success') {
+            loadedSubjects = data.subjects;
+            renderSubjectCheckboxes('mockSubjectCheckboxes', loadedSubjects, 'mock');
+        } else {
+            container.innerHTML = `
+                <div class="subject-loading" style="color: var(--error);">
+                    <i class="fas fa-exclamation-circle"></i>
+                    <span>Error loading subjects. Please refresh.</span>
+                </div>
+            `;
+        }
+    })
+    .catch(error => {
+        console.error('Error loading subjects:', error);
+        container.innerHTML = `
+            <div class="subject-loading" style="color: var(--error);">
+                <i class="fas fa-exclamation-circle"></i>
+                <span>Error loading subjects. Please refresh.</span>
+            </div>
+        `;
+    });
+}
+
+function loadEditMockSubjects() {
+    const container = document.getElementById('editMockSubjectCheckboxes');
+    if (!container) return;
+    
+    // Show loading state
+    container.innerHTML = `
+        <div class="subject-loading">
+            <i class="fas fa-spinner fa-spin"></i>
+            <span>Loading subjects...</span>
+        </div>
+    `;
+    
+    const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+    
+    fetch('/api/user-subjects/', {
+        method: 'GET',
+        headers: {
+            'X-CSRFToken': csrfToken,
+            'Content-Type': 'application/json',
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.status === 'success') {
+            loadedEditSubjects = data.subjects;
+            renderSubjectCheckboxes('editMockSubjectCheckboxes', loadedEditSubjects, 'edit');
+        } else {
+            container.innerHTML = `
+                <div class="subject-loading" style="color: var(--error);">
+                    <i class="fas fa-exclamation-circle"></i>
+                    <span>Error loading subjects. Please refresh.</span>
+                </div>
+            `;
+        }
+    })
+    .catch(error => {
+        console.error('Error loading edit subjects:', error);
+        container.innerHTML = `
+            <div class="subject-loading" style="color: var(--error);">
+                <i class="fas fa-exclamation-circle"></i>
+                <span>Error loading subjects. Please refresh.</span>
+            </div>
+        `;
+    });
+}
+
+function renderSubjectCheckboxes(containerId, subjects, prefix) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+    
+    if (!subjects || subjects.length === 0) {
+        container.innerHTML = `
+            <div class="subject-loading">
+                <i class="fas fa-info-circle"></i>
+                <span>No subjects available for your exam type.</span>
+            </div>
+        `;
+        return;
+    }
+    
+    let html = '';
+    // Default select first 3 subjects (Physics, Chemistry, Mathematics) or all if less
+    const defaultSelected = ['Physics', 'Chemistry', 'Mathematics'];
+    
+    subjects.forEach(subject => {
+        const isChecked = defaultSelected.includes(subject.name) ? 'checked' : '';
+        const color = subject.color || '#A8A8C8';
+        const icon = subject.icon || 'fa-book';
+        const examBadge = subject.exam_type !== 'BOTH' ? `<span class="subject-badge">${subject.exam_type}</span>` : '';
+        
+        html += `
+            <label class="subject-checkbox" data-color="${color}" data-subject-id="${subject.id}">
+                <input type="checkbox" name="${prefix}_mock_subjects" value="${subject.name}" ${isChecked}>
+                <span class="subject-checkbox-label">
+                    <i class="fas ${icon}" style="color: ${color};"></i>
+                    ${subject.name}
+                    ${examBadge}
+                </span>
+            </label>
+        `;
+    });
+    
+    container.innerHTML = html;
+    
+    // Update hint with exam type
+    const hint = document.getElementById('mockSubjectHint');
+    if (hint && subjects.length > 0) {
+        const examType = subjects[0].exam_type === 'BOTH' ? 'your exam' : subjects[0].exam_type;
+        hint.textContent = `Select one or more subjects for your mock test. Duration will be distributed across selected subjects. (${examType} subjects)`;
+    }
+}
+
+// Load subjects when modal opens
+function openFuturePlanModal(dateStr) {
+    document.getElementById('futurePlanModal').style.display = 'flex';
+    document.getElementById('futureDate').value = dateStr;
+    selectPlanType('REGULAR');
+    
+    // Load subjects for mock test
+    loadMockSubjects();
+
+    const dateObj = new Date(dateStr + 'T00:00:00');
+    const options = { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' };
+    document.getElementById('futurePlanModalSubtitle').textContent =
+        `Schedule what you want to do on ${dateObj.toLocaleDateString('en-US', options)}`;
+}
+
+// Load subjects when edit modal opens
+function openEditPlanModal() {
+    const planId = currentHistoryPlanId;
+    if (!planId) {
+        showToast('No plan selected to edit.', 'warning');
+        return;
+    }
+    
+    // Close history modal
+    document.getElementById('dateHistoryModal').style.display = 'none';
+    
+    // Load subjects for edit mock test
+    loadEditMockSubjects();
+    
+    showLoader('Loading plan details...');
+    
+    fetch(`/api/plan/edit-data/?date=${currentHistoryDate}`, {
+        method: 'GET',
+        headers: {
+            'X-Requested-With': 'XMLHttpRequest'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        hideLoader();
+        if (data.status === 'success') {
+            const plan = data.plan;
+            
+            currentEditPlanDate = plan.plan_date;
+            document.getElementById('editPlanDate').value = plan.plan_date;
+            
+            const dateObj = new Date(plan.plan_date + 'T00:00:00');
+            const options = { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' };
+            document.getElementById('editPlanModalSubtitle').textContent = 
+                `Update your plan for ${dateObj.toLocaleDateString('en-US', options)}`;
+            
+            selectEditPlanType(plan.plan_type);
+            
+            if (plan.plan_type === 'REGULAR') {
+                document.getElementById('editMood').value = plan.mood_at_creation || 'NEUTRAL';
+                document.getElementById('editHours').value = plan.total_study_hours || 4;
+            } else if (plan.plan_type === 'NON_STUDY') {
+                document.getElementById('editNonStudyReason').value = plan.non_study_reason || 'Other';
+            } else if (plan.plan_type === 'MOCK_TEST') {
+                // Pre-select subjects if they exist
+                if (plan.mock_test_subject) {
+                    const subjects = plan.mock_test_subject.split(', ').map(s => s.trim());
+                    // Wait for subjects to load then check the ones that match
+                    setTimeout(() => {
+                        document.querySelectorAll('#editMockSubjectCheckboxes input[type="checkbox"]').forEach(checkbox => {
+                            if (subjects.includes(checkbox.value)) {
+                                checkbox.checked = true;
+                                checkbox.closest('.subject-checkbox')?.classList.add('checked');
+                            }
+                        });
+                    }, 300);
+                }
+                document.getElementById('editMockDuration').value = plan.mock_test_duration || 3;
+                document.getElementById('editMockTestName').value = plan.custom_title || '';
+            } else if (plan.plan_type === 'CUSTOM') {
+                document.getElementById('editCustomTitle').value = plan.custom_title || '';
+                document.getElementById('editCustomDescription').value = plan.custom_description || '';
+                document.getElementById('editCustomHours').value = plan.total_study_hours || 2;
+            }
+            
+            document.getElementById('editPlanModal').style.display = 'flex';
+        } else {
+            showToast('❌ ' + data.message, 'error');
+        }
+    })
+    .catch(error => {
+        hideLoader();
+        console.error('Error:', error);
+        showToast('❌ Error loading plan details.', 'error');
+    });
+}
+
+// Update createFuturePlan to handle dynamic subjects
+function createFuturePlan(event) {
+    event.preventDefault();
+
+    const date = document.getElementById('futureDate').value;
+    const planType = document.getElementById('futurePlanType').value;
+    const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+
+    if (!date) {
+        showToast('Please select a date.', 'warning');
+        return;
+    }
+
+    let payload = {
+        date: date,
+        plan_type: planType
+    };
+
+    if (planType === 'REGULAR') {
+        payload.mood = document.getElementById('futureMood').value;
+        payload.hours = parseFloat(document.getElementById('futureHours').value);
+    } else if (planType === 'NON_STUDY') {
+        payload.reason = document.getElementById('nonStudyReason').value;
+    } else if (planType === 'MOCK_TEST') {
+        const selectedSubjects = [];
+        document.querySelectorAll('#mockSubjectCheckboxes input[type="checkbox"]:checked').forEach(checkbox => {
+            selectedSubjects.push(checkbox.value);
+        });
+        
+        if (selectedSubjects.length === 0) {
+            showToast('Please select at least one subject for the mock test.', 'warning');
+            return;
+        }
+        
+        payload.subjects = selectedSubjects;
+        payload.duration = parseFloat(document.getElementById('mockDuration').value);
+        payload.test_name = document.getElementById('mockTestName').value || 'Mock Test';
+    } else if (planType === 'CUSTOM') {
+        payload.custom_title = document.getElementById('customTitle').value || 'Custom Day';
+        payload.custom_description = document.getElementById('customDescription').value;
+        payload.hours = parseFloat(document.getElementById('customHours').value);
+    }
+
+    showLoader('Creating future plan...');
+
+    fetch('/api/future-plan/create/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': csrfToken
+        },
+        body: JSON.stringify(payload)
+    })
+    .then(response => response.json())
+    .then(data => {
+        hideLoader();
+        if (data.status === 'success') {
+            showToast('✅ ' + data.message, 'success');
+            closeFuturePlanModal();
+            setTimeout(() => window.location.reload(), 1000);
+        } else {
+            showToast('❌ ' + data.message, 'error');
+        }
+    })
+    .catch(error => {
+        hideLoader();
+        console.error('Error:', error);
+        showToast('❌ Something went wrong.', 'error');
+    });
+}
+
+// Update updatePlan to handle dynamic edit subjects
+function updatePlan(event) {
+    event.preventDefault();
+    
+    const date = document.getElementById('editPlanDate').value;
+    const planType = document.getElementById('editPlanType').value;
+    const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+    
+    if (!date) {
+        showToast('Invalid date.', 'error');
+        return;
+    }
+    
+    let payload = {
+        date: date,
+        plan_type: planType
+    };
+    
+    if (planType === 'REGULAR') {
+        payload.mood = document.getElementById('editMood').value;
+        payload.hours = parseFloat(document.getElementById('editHours').value);
+    } else if (planType === 'NON_STUDY') {
+        payload.reason = document.getElementById('editNonStudyReason').value;
+    } else if (planType === 'MOCK_TEST') {
+        const selectedSubjects = [];
+        document.querySelectorAll('#editMockSubjectCheckboxes input[type="checkbox"]:checked').forEach(checkbox => {
+            selectedSubjects.push(checkbox.value);
+        });
+        
+        if (selectedSubjects.length === 0) {
+            showToast('Please select at least one subject for the mock test.', 'warning');
+            return;
+        }
+        
+        payload.subjects = selectedSubjects;
+        payload.duration = parseFloat(document.getElementById('editMockDuration').value);
+        payload.test_name = document.getElementById('editMockTestName').value || 'Mock Test';
+    } else if (planType === 'CUSTOM') {
+        payload.custom_title = document.getElementById('editCustomTitle').value || 'Custom Day';
+        payload.custom_description = document.getElementById('editCustomDescription').value;
+        payload.hours = parseFloat(document.getElementById('editCustomHours').value);
+    }
+    
+    showLoader('Updating plan...');
+    
+    fetch('/api/future-plan/create/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': csrfToken
+        },
+        body: JSON.stringify(payload)
+    })
+    .then(response => response.json())
+    .then(data => {
+        hideLoader();
+        if (data.status === 'success') {
+            showToast('✅ ' + data.message, 'success');
+            closeEditPlanModal();
+            closeDateHistory();
+            setTimeout(() => window.location.reload(), 1000);
+        } else {
+            showToast('❌ ' + data.message, 'error');
+        }
+    })
+    .catch(error => {
+        hideLoader();
+        console.error('Error:', error);
+        showToast('❌ Something went wrong.', 'error');
+    });
+}
+
+        function toggleEditPlanTypeFields() {
+            const planType = document.getElementById('editPlanType').value;
+            
+            document.querySelectorAll('#editPlanModal .plan-type-fields').forEach(el => {
+                el.style.display = 'none';
+            });
+            
+            if (planType === 'REGULAR') {
+                document.getElementById('editRegularFields').style.display = 'block';
+            } else if (planType === 'NON_STUDY') {
+                document.getElementById('editNonStudyFields').style.display = 'block';
+            } else if (planType === 'MOCK_TEST') {
+                document.getElementById('editMockTestFields').style.display = 'block';
+            } else if (planType === 'CUSTOM') {
+                document.getElementById('editCustomFields').style.display = 'block';
+            }
+        }
+
+        function updatePlan(event) {
+            event.preventDefault();
+            
+            const date = document.getElementById('editPlanDate').value;
+            const planType = document.getElementById('editPlanType').value;
+            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+            
+            if (!date) {
+                showToast('Invalid date.', 'error');
+                return;
+            }
+            
+            let payload = {
+                date: date,
+                plan_type: planType
+            };
+            
+            if (planType === 'REGULAR') {
+                payload.mood = document.getElementById('editMood').value;
+                payload.hours = parseFloat(document.getElementById('editHours').value);
+            } else if (planType === 'NON_STUDY') {
+                payload.reason = document.getElementById('editNonStudyReason').value;
+            } else if (planType === 'MOCK_TEST') {
+                payload.subject = document.getElementById('editMockSubject').value || 'General';
+                payload.duration = parseFloat(document.getElementById('editMockDuration').value);
+            } else if (planType === 'CUSTOM') {
+                payload.custom_title = document.getElementById('editCustomTitle').value || 'Custom Day';
+                payload.custom_description = document.getElementById('editCustomDescription').value;
+                payload.hours = parseFloat(document.getElementById('editCustomHours').value);
+            }
+            
+            showLoader('Updating plan...');
+            
+            fetch('/api/future-plan/create/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify(payload)
+            })
+            .then(response => response.json())
+            .then(data => {
+                hideLoader();
+                if (data.status === 'success') {
+                    showToast('✅ ' + data.message, 'success');
+                    closeEditPlanModal();
+                    closeDateHistory();
+                    setTimeout(() => window.location.reload(), 1000);
+                } else {
+                    showToast('❌ ' + data.message, 'error');
+                }
+            })
+            .catch(error => {
+                hideLoader();
+                console.error('Error:', error);
+                showToast('❌ Something went wrong.', 'error');
+            });
+        }
+
+        function confirmDeletePlan() {
+            const planId = currentHistoryPlanId;
+            if (!planId) {
+                showToast('No plan selected to delete.', 'warning');
+                return;
+            }
+            
+            const dateObj = new Date(currentHistoryDate + 'T00:00:00');
+            const options = { month: 'short', day: 'numeric', year: 'numeric' };
+            document.getElementById('deleteConfirmMessage').innerHTML = 
+                `Are you sure you want to delete the plan for <strong>${dateObj.toLocaleDateString('en-US', options)}</strong>?<br>
+                <span style="color: var(--gray); font-size: 0.85rem;">This action cannot be undone.</span>`;
+            
+            document.getElementById('deleteConfirmModal').style.display = 'flex';
+        }
+
+        function closeDeleteConfirmModal() {
+            document.getElementById('deleteConfirmModal').style.display = 'none';
+        }
+
+        function confirmDeletePlanAction() {
+            const planId = currentHistoryPlanId;
+            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+            
+            if (!planId) {
+                showToast('No plan selected to delete.', 'warning');
+                return;
+            }
+            
+            closeDeleteConfirmModal();
+            showLoader('Deleting plan...');
+            
+            fetch('/api/plan/delete/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify({ date: currentHistoryDate })
+            })
+            .then(response => response.json())
+            .then(data => {
+                hideLoader();
+                if (data.status === 'success') {
+                    showToast('✅ ' + data.message, 'success');
+                    closeDateHistory();
+                    setTimeout(() => window.location.reload(), 1000);
+                } else {
+                    showToast('❌ ' + data.message, 'error');
+                }
+            })
+            .catch(error => {
+                hideLoader();
+                console.error('Error:', error);
+                showToast('❌ Something went wrong.', 'error');
+            });
+        }
+
+        // Close modals on overlay click
+        document.getElementById('editPlanModal')?.addEventListener('click', function(e) {
+            if (e.target === this) closeEditPlanModal();
         });
 
-        // Update the existing prevMonth/nextMonth functions
-        function prevMonth() {
-            // Get current month from the header
-            const monthHeader = document.querySelector('.month-nav span');
-            if (!monthHeader) return;
+        document.getElementById('deleteConfirmModal')?.addEventListener('click', function(e) {
+            if (e.target === this) closeDeleteConfirmModal();
+        });
 
-            const parts = monthHeader.textContent.trim().split(' ');
-            const monthName = parts[0];
-            const year = parseInt(parts[1]);
-
-            const monthIndex = ['January', 'February', 'March', 'April', 'May', 'June',
-                'July', 'August', 'September', 'October', 'November', 'December']
-                .indexOf(monthName);
-
-            let newMonth = monthIndex - 1;
-            let newYear = year;
-            if (newMonth < 0) {
-                newMonth = 11;
-                newYear = year - 1;
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                closeEditPlanModal();
+                closeDeleteConfirmModal();
             }
-
-            fetchCalendarData(newMonth + 1, newYear);
-        }
-
-        function nextMonth() {
-            const monthHeader = document.querySelector('.month-nav span');
-            if (!monthHeader) return;
-
-            const parts = monthHeader.textContent.trim().split(' ');
-            const monthName = parts[0];
-            const year = parseInt(parts[1]);
-
-            const monthIndex = ['January', 'February', 'March', 'April', 'May', 'June',
-                'July', 'August', 'September', 'October', 'November', 'December']
-                .indexOf(monthName);
-
-            let newMonth = monthIndex + 1;
-            let newYear = year;
-            if (newMonth > 11) {
-                newMonth = 0;
-                newYear = year + 1;
-            }
-
-            fetchCalendarData(newMonth + 1, newYear);
-        }
-
-        function fetchCalendarData(month, year) {
-            // Show loading state
-            showToast('📅 Loading calendar...', 'info');
-
-            // This would need a backend endpoint to fetch calendar data for a specific month
-            // For now, we'll reload the page with query parameters
-            window.location.href = `/plans/?month=${month}&year=${year}`;
-        }
+        });
 
         console.log('%c📋 MyApp - Study Plans', 'font-size: 20px; font-weight: bold; color: #6C63FF;');
         console.log('%cPlan your study journey!', 'font-size: 14px; color: #6B6B8A;');
     </script>
-   <!-- ============================================================
-     PLAN GENERATION STATUS POLLER - Stops when plan is ready
-     ============================================================ -->
-{% if user.is_authenticated %}
-<script>
-(function() {
-    let toastShown = false;
-    let pollInterval = null;
-    let planGenerating = false;
-    let stopPolling = false;
-    let pollCount = 0;
 
-    function showToastGlobal(message, type) {
-        type = type || 'info';
-        let container = document.getElementById('toastContainer');
-        if (!container) {
-            container = document.createElement('div');
-            container.id = 'toastContainer';
-            container.style.cssText = 'position: fixed; top: 20px; right: 20px; z-index: 999999; display: flex; flex-direction: column; gap: 0.5rem; pointer-events: none; max-width: 420px;';
-            document.body.appendChild(container);
+    {% if user.is_authenticated %}
+    <script>
+    (function() {
+        let toastShown = false;
+        let pollInterval = null;
+        let planGenerating = false;
+        let stopPolling = false;
+        let pollCount = 0;
+
+        function showToastGlobal(message, type) {
+            type = type || 'info';
+            let container = document.getElementById('toastContainer');
+            if (!container) {
+                container = document.createElement('div');
+                container.id = 'toastContainer';
+                container.style.cssText = 'position: fixed; top: 20px; right: 20px; z-index: 999999; display: flex; flex-direction: column; gap: 0.5rem; pointer-events: none; max-width: 420px;';
+                document.body.appendChild(container);
+            }
+
+            const toast = document.createElement('div');
+            const colors = {
+                success: '#4CAF50',
+                error: '#FF6B6B',
+                warning: '#FFA94D',
+                info: '#6C63FF'
+            };
+
+            toast.style.cssText = `
+                background: ${colors[type] || colors.info};
+                color: white;
+                padding: 0.75rem 1.5rem;
+                border-radius: 8px;
+                margin-top: 0.5rem;
+                font-size: 0.9rem;
+                font-weight: 500;
+                box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+                animation: slideIn 0.3s ease;
+                width: fit-content;
+                max-width: 90%;
+                pointer-events: auto;
+            `;
+
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(20px) scale(0.95)';
+                toast.style.transition = 'all 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 6000);
         }
-        
-        const toast = document.createElement('div');
-        const colors = {
-            success: '#4CAF50',
-            error: '#FF6B6B',
-            warning: '#FFA94D',
-            info: '#6C63FF'
-        };
 
-        toast.style.cssText = `
-            background: ${colors[type] || colors.info};
-            color: white;
-            padding: 0.75rem 1.5rem;
-            border-radius: 8px;
-            margin-top: 0.5rem;
-            font-size: 0.9rem;
-            font-weight: 500;
-            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
-            animation: slideIn 0.3s ease;
-            width: fit-content;
-            max-width: 90%;
-            pointer-events: auto;
-        `;
+        function pollPlanStatus() {
+            if (stopPolling) {
+                if (pollInterval) {
+                    clearInterval(pollInterval);
+                    pollInterval = null;
+                }
+                return;
+            }
 
-        toast.textContent = message;
-        container.appendChild(toast);
+            pollCount++;
 
-        setTimeout(() => {
-            toast.style.opacity = '0';
-            toast.style.transform = 'translateY(20px) scale(0.95)';
-            toast.style.transition = 'all 0.3s ease';
-            setTimeout(() => toast.remove(), 300);
-        }, 6000);
-    }
+            fetch('/api/plan-generation-status/', {
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.generation_status === 'IDLE') {
+                    stopPolling = true;
+                    if (pollInterval) {
+                        clearInterval(pollInterval);
+                        pollInterval = null;
+                    }
+                    return;
+                }
 
-    function pollPlanStatus() {
-        // ✅ Stop polling if flag is set
-        if (stopPolling) {
+                if (data.generation_status === 'GENERATING') {
+                    planGenerating = true;
+                    return;
+                }
+
+                if (data.generation_status === 'COMPLETED') {
+                    if (data.show_toast && data.message && !toastShown) {
+                        toastShown = true;
+                        showToastGlobal(data.message, 'success');
+
+                        stopPolling = true;
+                        if (pollInterval) {
+                            clearInterval(pollInterval);
+                            pollInterval = null;
+                        }
+
+                        setTimeout(function() {
+                            const currentPath = window.location.pathname;
+                            if (currentPath.includes('/dashboard/') ||
+                                currentPath.includes('/plans/') ||
+                                currentPath.includes('/progress/') ||
+                                currentPath.includes('/stats/') ||
+                                currentPath === '/') {
+                                window.location.reload();
+                            }
+                        }, 3000);
+                    } else {
+                        stopPolling = true;
+                        if (pollInterval) {
+                            clearInterval(pollInterval);
+                            pollInterval = null;
+                        }
+                    }
+                    return;
+                }
+
+                if (data.generation_status === 'FAILED') {
+                    if (!toastShown) {
+                        toastShown = true;
+                        showToastGlobal('❌ Plan generation failed. Please try again.', 'error');
+                    }
+                    stopPolling = true;
+                    if (pollInterval) {
+                        clearInterval(pollInterval);
+                        pollInterval = null;
+                    }
+                }
+            })
+            .catch(error => {
+                console.error('Plan status poll error:', error);
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            pollInterval = setInterval(pollPlanStatus, 10000);
+            setTimeout(pollPlanStatus, 1000);
+        });
+
+        window.addEventListener('beforeunload', function() {
             if (pollInterval) {
                 clearInterval(pollInterval);
                 pollInterval = null;
-                console.log('✅ Poller stopped (stopPolling flag set)');
             }
-            return;
-        }
-
-        pollCount++;
-        console.log(`🔄 Poll #${pollCount} - Checking plan status...`);
-
-        fetch('/api/plan-generation-status/', {
-            headers: {
-                'X-Requested-With': 'XMLHttpRequest'
-            }
-        })
-        .then(response => response.json())
-        .then(data => {
-            console.log('📊 Plan status response:', data);
-            
-            // ✅ STOP POLLING if plan is IDLE (no plan exists)
-            if (data.generation_status === 'IDLE') {
-                console.log('✅ No plan in progress, stopping polling');
-                stopPolling = true;
-                if (pollInterval) {
-                    clearInterval(pollInterval);
-                    pollInterval = null;
-                }
-                return;
-            }
-
-            // If plan is generating, keep polling
-            if (data.generation_status === 'GENERATING') {
-                planGenerating = true;
-                console.log('⏳ Plan is generating... waiting for completion');
-                return;
-            }
-            
-            // ✅ PLAN IS COMPLETED
-            if (data.generation_status === 'COMPLETED') {
-                // If toast not shown yet and should be shown
-                if (data.show_toast && data.message && !toastShown) {
-                    toastShown = true;
-                    console.log('🎉 Plan completed! Showing toast...');
-                    showToastGlobal(data.message, 'success');
-                    
-                    // ✅ Stop polling after toast is shown
-                    stopPolling = true;
-                    if (pollInterval) {
-                        clearInterval(pollInterval);
-                        pollInterval = null;
-                    }
-                    console.log('✅ Poller stopped (toast shown)');
-                    
-                    // Reload page after user sees the toast
-                    setTimeout(function() {
-                        const currentPath = window.location.pathname;
-                        if (currentPath.includes('/dashboard/') || 
-                            currentPath.includes('/plans/') || 
-                            currentPath.includes('/progress/') || 
-                            currentPath.includes('/stats/') ||
-                            currentPath === '/') {
-                            console.log('🔄 Reloading page to show plan...');
-                            window.location.reload();
-                        }
-                    }, 3000);
-                } else {
-                    // ✅ Plan is completed but toast already shown - stop polling
-                    console.log('✅ Plan already completed and toast shown, stopping polling');
-                    stopPolling = true;
-                    if (pollInterval) {
-                        clearInterval(pollInterval);
-                        pollInterval = null;
-                    }
-                }
-                return;
-            }
-            
-            // If generation failed, show error and stop polling
-            if (data.generation_status === 'FAILED') {
-                if (!toastShown) {
-                    toastShown = true;
-                    showToastGlobal('❌ Plan generation failed. Please try again.', 'error');
-                }
-                console.log('❌ Plan generation failed, stopping polling');
-                stopPolling = true;
-                if (pollInterval) {
-                    clearInterval(pollInterval);
-                    pollInterval = null;
-                }
-            }
-        })
-        .catch(error => {
-            console.error('❌ Plan status poll error:', error);
         });
-    }
 
-    // ✅ Start polling when page loads
-    document.addEventListener('DOMContentLoaded', function() {
-        console.log('🔍 Starting plan generation status poller...');
-        // Poll every 10 seconds
-        pollInterval = setInterval(pollPlanStatus, 10000);
-        // Also poll immediately on page load
-        setTimeout(pollPlanStatus, 1000);
-    });
+        document.addEventListener('visibilitychange', function() {
+            if (!document.hidden && !stopPolling) {
+                pollPlanStatus();
+            }
+        });
 
-    // ✅ Clean up on page unload
-    window.addEventListener('beforeunload', function() {
-        if (pollInterval) {
-            clearInterval(pollInterval);
-            pollInterval = null;
-            console.log('🧹 Poller cleaned up');
+        window.showToastGlobal = showToastGlobal;
+    })();
+    </script>
+
+    <style>
+    @keyframes slideIn {
+        from {
+            opacity: 0;
+            transform: translateY(20px) scale(0.95);
         }
-    });
-
-    // ✅ Check when page becomes visible again
-    document.addEventListener('visibilitychange', function() {
-        if (!document.hidden && !stopPolling) {
-            console.log('👁️ Page became visible, checking plan status...');
-            pollPlanStatus();
+        to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
         }
-    });
-
-    // ✅ Expose functions globally
-    window.showToastGlobal = showToastGlobal;
-
-})();
-</script>
-
-<style>
-@keyframes slideIn {
-    from {
-        opacity: 0;
-        transform: translateY(20px) scale(0.95);
     }
-    to {
-        opacity: 1;
-        transform: translateY(0) scale(1);
+    @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
     }
-}
-</style>
-{% endif %}
+    </style>
+    {% endif %}
 </body>
 
 </html>

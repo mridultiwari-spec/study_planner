@@ -310,8 +310,6 @@ def handle_daily_history(request):
         create_or_update_daily_history(profile, today_plan, effective_today)
 
 
-
-
 class RegisterView(View):
     """
     User Registration View
@@ -666,18 +664,6 @@ def progress_view(request):
     week_start = weekly_summary['week_start']
     week_end = weekly_summary['week_end']
 
-    days_remaining = 0
-    if profile and profile.expected_exam_date:
-        days_remaining = (profile.expected_exam_date - today).days
-        if days_remaining < 0:
-            days_remaining = 0
-
-    weekly_summary = get_weekly_summary(profile, today)
-    weekly_hours = weekly_summary['weekly_hours']
-    days_studied = weekly_summary['days_studied']
-    week_start = weekly_summary['week_start']
-    week_end = weekly_summary['week_end']
-
     has_mood = today_plan and today_plan.has_mood
     has_full_plan = today_plan and today_plan.is_full_plan
 
@@ -804,7 +790,6 @@ def plans_view(request):
 
     try:
         profile = user.profile
-
     except UserProfile.DoesNotExist:
         profile = None
         messages.warning(request, 'Please complete your profile first.')
@@ -814,6 +799,20 @@ def plans_view(request):
 
     real_today = timezone.localtime().date()
     effective_today = get_effective_today()
+
+    month = request.GET.get('month')
+    year = request.GET.get('year')
+
+    if month and year:
+        try:
+            month = int(month)
+            year = int(year)
+        except ValueError:
+            month = real_today.month
+            year = real_today.year
+    else:
+        month = real_today.month
+        year = real_today.year
 
     today_plan = Plan.objects.filter(
         user=profile,
@@ -889,33 +888,61 @@ def plans_view(request):
     ).count()
     plan_day = 1
     plan_total_days = 30
-    year = real_today.year
-    month = real_today.month
 
-    #cal = calendar.monthcalendar(year, month)
     cal = calendar.Calendar(firstweekday=6).monthdayscalendar(year, month)
 
+    # ------------------------------------------------------------------
+    # Build activity levels for every plan in the displayed month.
+    # FIXED: this now runs correctly per-plan, inside the loop, and
+    # writes into activity_levels on every iteration (not just once
+    # after the loop finished).
+    # ------------------------------------------------------------------
     activity_levels = {}
-    previous_plans = Plan.objects.filter(
-        user=profile,
-        plan_date__lt=effective_today,
-        plan_date__gte=date(real_today.year, real_today.month, 1)
-    )
 
-    for plan in previous_plans:
-        day = plan.plan_date.day
-        if plan.is_full_plan:
-            level = 4 if plan.completion_percentage >= 80 else 3 if plan.completion_percentage >= 50 else 2
-        else:
-            level = 1
-        activity_levels[day] = level
-    if has_plan:
-        day = effective_today.day
-        if has_full_plan:
-            level = 4 if completion_percentage >= 80 else 3 if completion_percentage >= 50 else 2
-        else:
-            level = 1
-        activity_levels[day] = level
+    month_plans = Plan.objects.filter(
+        user=profile,
+        plan_date__year=year,
+        plan_date__month=month
+    ).prefetch_related('tasks')
+
+    for plan in month_plans:
+        date_key = plan.plan_date
+        level = 0
+
+        if plan.plan_type == 'NON_STUDY':
+            level = 5
+        elif plan.plan_type == 'MOCK_TEST':
+            level = 6
+        elif plan.plan_type == 'CUSTOM':
+            level = 7
+        elif plan.plan_type == 'REGULAR' and plan.total_study_hours:
+            is_recovery_day = (
+                plan.mood_at_creation in ('STRESSED', 'TIRED')
+                or (plan.energy_level is not None and plan.energy_level <= 2)
+            )
+
+            if is_recovery_day:
+                level = 2
+            else:
+                plan_tasks = plan.tasks.all()
+                total_plan_tasks = plan_tasks.count()
+
+                if total_plan_tasks > 0:
+                    completed_plan_tasks = plan_tasks.filter(is_completed=True).count()
+                    completion = (completed_plan_tasks / total_plan_tasks) * 100
+
+                    if completion >= 80:
+                        level = 4
+                    elif completion >= 50:
+                        level = 3
+                    elif completion > 0:
+                        level = 1
+                    else:
+                        level = 0
+                else:
+                    level = 0
+
+        activity_levels[date_key] = level
 
     calendar_data = []
     for week in cal:
@@ -926,20 +953,43 @@ def plans_view(request):
             else:
                 date_obj = datetime(year, month, day).date()
 
-                if date_obj > effective_today:
-                    css_class = 'upcoming'
+                plan_for_date = Plan.objects.filter(
+                    user=profile,
+                    plan_date=date_obj,
+                    total_study_hours__isnull=False
+                ).first()
+                has_plan_for_date = plan_for_date is not None
+                is_future = date_obj > effective_today
+
+                if is_future:
+                    if has_plan_for_date:
+                        if (plan_for_date.plan_type == 'REGULAR'
+                                and (plan_for_date.mood_at_creation in ('STRESSED', 'TIRED')
+                                     or (plan_for_date.energy_level is not None and plan_for_date.energy_level <= 2))):
+                            level = 2
+                        else:
+                            level_map = {
+                                'NON_STUDY': 5, 'MOCK_TEST': 6,
+                                'CUSTOM': 7, 'REGULAR': 8,
+                            }
+                            level = level_map.get(plan_for_date.plan_type, 8)
+                        css_class = f'upcoming-planned level-{level} has-plan'
+                    else:
+                        css_class = 'upcoming'
                 else:
-                    level = activity_levels.get(day, 0)
+                    level = activity_levels.get(date_obj, 0)
                     css_class = f'level-{level}'
                     if date_obj == real_today:
                         css_class += ' today'
-                    if Plan.objects.filter(user=profile, plan_date=date_obj).exists():
+                    if has_plan_for_date:
                         css_class += ' has-plan'
 
                 week_data.append({
                     'day': day,
                     'css_class': css_class,
                     'date': date_obj,
+                    'is_future': is_future,
+                    'has_plan': has_plan_for_date,
                 })
         calendar_data.append(week_data)
 
@@ -1033,9 +1083,30 @@ def get_date_history_api(request):
             'has_full_plan': plan and plan.is_full_plan if plan else False,
             'has_history': daily_history is not None,
             'is_archived': plan and plan.status == PlanStatusChoices.ARCHIVED if plan else False,
+            'plan_id': plan.id if plan else None,
         }
         
         if plan:
+            # ============================================================
+            # ADD PLAN TYPE INFORMATION
+            # ============================================================
+            response_data['plan_id'] = plan.id
+            response_data['plan_type'] = plan.plan_type
+            response_data['plan_type_display'] = dict(Plan.PLAN_TYPE_CHOICES).get(plan.plan_type, 'Regular Study')
+            
+            # Add plan type specific details
+            if plan.plan_type == 'NON_STUDY':
+                response_data['non_study_reason'] = plan.non_study_reason
+            elif plan.plan_type == 'MOCK_TEST':
+                response_data['mock_test_subject'] = plan.mock_test_subject
+                response_data['mock_test_duration'] = float(plan.mock_test_duration) if plan.mock_test_duration else 0
+            elif plan.plan_type == 'CUSTOM':
+                response_data['custom_title'] = plan.custom_title
+                response_data['custom_description'] = plan.custom_description
+            # ============================================================
+            # END PLAN TYPE INFORMATION
+            # ============================================================
+            
             mood_display_map = {
                 'ENERGETIC': 'Energetic',
                 'FOCUSED': 'Focused',
@@ -1994,7 +2065,6 @@ def calculate_user_weekly_score(profile, week_start, week_end):
         avg_completion=models.Avg('completion_percentage')
     )['avg_completion'] or 0
     
-    # Get streak from UserProfile instead of calculating from daily history
     user_streak = profile.current_streak if hasattr(profile, 'current_streak') else 0
     
     total_tasks = daily_histories.aggregate(
@@ -2019,7 +2089,7 @@ def calculate_user_weekly_score(profile, week_start, week_end):
     return {
         'profile': profile,
         'avg_completion': float(avg_completion),
-        'weekly_streak': user_streak,  # Use streak from UserProfile
+        'weekly_streak': user_streak,
         'total_tasks': total_tasks,
         'total_hours': float(total_hours),
         'consistency': consistency,
@@ -2081,7 +2151,7 @@ def update_weekly_leaderboard(week_start=None):
     from django.db.models import Q
     from users.models import UserProfile
     
-    # Get all users who have activity this week
+   
     active_profiles = UserProfile.objects.filter(
         Q(daily_history__entry_date__gte=week_start) &
         Q(daily_history__entry_date__lte=week_end)
@@ -2100,7 +2170,7 @@ def update_weekly_leaderboard(week_start=None):
                     'scores': scores,
                 })
     
-    # Sort by final score
+    
     leaderboard_entries.sort(
         key=lambda x: x['scores']['final_score'],
         reverse=True
@@ -2883,7 +2953,6 @@ def monthly_leaderboard_api(request):
     current_user_entry = None
     for r in results:
         user_profile = r['profile']
-        # Get streak from UserProfile
         user_streak = user_profile.current_streak if hasattr(user_profile, 'current_streak') else 0
         
         entry = {
@@ -2896,7 +2965,7 @@ def monthly_leaderboard_api(request):
             'score': r['monthly_score'],
             'metrics': {
                 'completion': r['avg_completion'],
-                'streak': user_streak,  # Use streak from UserProfile
+                'streak': user_streak, 
                 'tasks': r['total_tasks'],
                 'hours': r['total_hours'],
                 'perfect_days': r['perfect_days'],
@@ -2908,7 +2977,7 @@ def monthly_leaderboard_api(request):
         if r['profile_id'] == profile.id:
             current_user_entry = entry
 
-    # Get current user's name safely
+   
     current_user_name = profile.full_name or profile.user.email
     
     return JsonResponse({
@@ -2927,4 +2996,356 @@ def monthly_leaderboard_api(request):
             'score': current_user_entry['score'] if current_user_entry else None,
         },
         'total_users': len(results),
+    })
+
+@login_required
+def create_future_plan_api(request):
+    """
+    API endpoint to create OR UPDATE plans for dates.
+    Supports: Regular Study, Non-Study Day, Mock Test, Custom Day
+    If a plan already exists for the date, it will be updated.
+    """
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
+    
+    try:
+        data = json.loads(request.body)
+        future_date_str = data.get('date')
+        plan_type = data.get('plan_type', 'REGULAR')
+        
+        if not future_date_str:
+            return JsonResponse({'status': 'error', 'message': 'Date is required.'})
+        
+        try:
+            future_date = datetime.strptime(future_date_str, '%Y-%m-%d').date()
+        except ValueError:
+            return JsonResponse({'status': 'error', 'message': 'Invalid date format.'})
+        
+       
+        today = get_effective_today()
+        if future_date <= today:
+            return JsonResponse({
+                'status': 'error', 
+                'message': 'Plans can only be created or edited for future dates.'
+            })
+        
+        profile = request.user.profile
+        
+        # Check if a plan already exists for this date
+        existing_plan = Plan.objects.filter(
+            user=profile,
+            plan_date=future_date
+        ).first()
+        
+        is_update = existing_plan is not None
+        
+        # Get or create the plan
+        if is_update:
+            plan = existing_plan
+            # Store old tasks to delete them if needed
+            old_tasks = Task.objects.filter(plan=plan)
+            # Delete tasks (will recreate if REGULAR)
+            old_tasks.delete()
+        else:
+            plan = Plan.objects.create(
+                user=profile,
+                plan_date=future_date,
+                status=PlanStatusChoices.PENDING,
+                plan_type=plan_type,
+            )
+        
+        # Update plan fields
+        plan.plan_type = plan_type
+        plan.status = PlanStatusChoices.PENDING
+        
+        # Reset plan type specific fields
+        plan.non_study_reason = None
+        plan.mock_test_subject = None
+        plan.mock_test_duration = None
+        plan.custom_title = None
+        plan.custom_description = None
+        plan.mood_at_creation = None
+        plan.energy_level = None
+        plan.total_study_hours = None
+        plan.remaining_study_hours = None
+        plan.completed_study_hours = 0
+        
+        # Set fields based on plan type
+        if plan_type == 'NON_STUDY':
+            plan.non_study_reason = data.get('reason', 'Not specified')
+            plan.total_study_hours = 0
+            plan.remaining_study_hours = 0
+            
+        elif plan_type == 'MOCK_TEST':
+            subjects = data.get('subjects', ['General'])
+            if isinstance(subjects, list):
+                plan.mock_test_subject = ', '.join(subjects)
+            else:
+                plan.mock_test_subject = subjects
+
+            plan.mock_test_duration = data.get('duration', 3.0)
+            plan.total_study_hours = data.get('duration', 3.0)
+            plan.remaining_study_hours = data.get('duration', 3.0)
+            plan.custom_title = data.get('test_name', 'Mock Test')
+            
+        elif plan_type == 'CUSTOM':
+            plan.custom_title = data.get('custom_title', 'Custom Day')
+            plan.custom_description = data.get('custom_description', '')
+            plan.total_study_hours = data.get('hours', 0)
+            plan.remaining_study_hours = data.get('hours', 0)
+            
+        else:  # REGULAR
+            mood = data.get('mood', 'NEUTRAL')
+            hours = data.get('hours', 4.0)
+            plan.mood_at_creation = mood
+            plan.energy_level = 3
+            plan.total_study_hours = hours
+            plan.remaining_study_hours = hours
+            plan.completed_study_hours = 0
+        
+        # Update name
+        plan.name = f"{dict(Plan.PLAN_TYPE_CHOICES).get(plan_type, 'Plan')} - {future_date.strftime('%b %d, %Y')}"
+        
+        plan.save()
+        
+        action = "updated" if is_update else "created"
+        
+        return JsonResponse({
+            'status': 'success',
+            'message': f'{dict(Plan.PLAN_TYPE_CHOICES).get(plan_type)} plan {action} for {future_date.strftime("%b %d, %Y")}!',
+            'plan_id': plan.id,
+            'date': future_date.isoformat(),
+            'plan_type': plan_type,
+            'is_update': is_update
+        })
+        
+    except Exception as e:
+        print(f"Error creating/updating plan: {e}")
+        import traceback
+        traceback.print_exc()
+        return JsonResponse({'status': 'error', 'message': str(e)}, status=400)
+
+@login_required
+def get_plan_details_api(request):
+    """
+    API endpoint to get plan details for editing by plan_id.
+    """
+    if request.method != 'GET':
+        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
+    
+    try:
+        plan_id = request.GET.get('plan_id')
+        
+        if not plan_id:
+            return JsonResponse({'status': 'error', 'message': 'Plan ID is required.'})
+        
+        profile = request.user.profile
+        plan = get_object_or_404(Plan, id=plan_id, user=profile)
+        
+        plan_data = {
+            'id': plan.id,
+            'date': plan.plan_date.isoformat(),
+            'plan_type': plan.plan_type,
+            'plan_type_display': dict(Plan.PLAN_TYPE_CHOICES).get(plan.plan_type, 'Regular Study'),
+            'status': plan.status,
+            'name': plan.name,
+            'total_study_hours': float(plan.total_study_hours) if plan.total_study_hours else 0,
+            'completed_study_hours': float(plan.completed_study_hours) if plan.completed_study_hours else 0,
+            'mood': plan.mood_at_creation if plan.plan_type == 'REGULAR' else None,
+            'energy_level': plan.energy_level if plan.plan_type == 'REGULAR' else None,
+            'non_study_reason': plan.non_study_reason if plan.plan_type == 'NON_STUDY' else None,
+            'mock_test_subject': plan.mock_test_subject if plan.plan_type == 'MOCK_TEST' else None,
+            'mock_test_duration': float(plan.mock_test_duration) if plan.plan_type == 'MOCK_TEST' and plan.mock_test_duration else None,
+            'custom_title': plan.custom_title if plan.plan_type == 'CUSTOM' else None,
+            'custom_description': plan.custom_description if plan.plan_type == 'CUSTOM' else None,
+        }
+        
+        return JsonResponse({
+            'status': 'success',
+            'plan': plan_data
+        })
+        
+    except Exception as e:
+        print(f"Error getting plan details: {e}")
+        return JsonResponse({'status': 'error', 'message': str(e)}, status=400)
+
+@login_required
+def delete_plan_api(request):
+    """
+    API endpoint to delete a plan for a specific date.
+    """
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
+    
+    try:
+        data = json.loads(request.body)
+        date_str = data.get('date')
+        
+        if not date_str:
+            return JsonResponse({'status': 'error', 'message': 'Date is required.'})
+        
+        try:
+            selected_date = datetime.strptime(date_str, '%Y-%m-%d').date()
+        except ValueError:
+            return JsonResponse({'status': 'error', 'message': 'Invalid date format.'})
+        
+        try:
+            profile = request.user.profile
+        except UserProfile.DoesNotExist:
+            return JsonResponse({'status': 'error', 'message': 'Profile not found.'})
+        
+        # Get the plan
+        plan = Plan.objects.filter(user=profile, plan_date=selected_date).first()
+        
+        if not plan:
+            return JsonResponse({'status': 'error', 'message': 'No plan found for this date.'})
+        
+        # Delete associated tasks first
+        Task.objects.filter(plan=plan).delete()
+        
+        # Delete the plan
+        plan.delete()
+        
+        # Also delete daily history if exists
+        DailyHistory.objects.filter(user=profile, entry_date=selected_date).delete()
+        
+        return JsonResponse({
+            'status': 'success',
+            'message': f'Plan for {selected_date.strftime("%b %d, %Y")} has been deleted.'
+        })
+        
+    except Exception as e:
+        print(f"Delete plan error: {e}")
+        import traceback
+        traceback.print_exc()
+        return JsonResponse({'status': 'error', 'message': str(e)})
+
+
+@login_required
+def get_plan_edit_data_api(request):
+    """
+    API endpoint to get plan data for editing.
+    Returns the plan details for pre-filling the edit form.
+    """
+    if request.method != 'GET':
+        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
+    
+    try:
+        date_str = request.GET.get('date')
+        if not date_str:
+            return JsonResponse({'status': 'error', 'message': 'Date is required.'})
+        
+        try:
+            selected_date = datetime.strptime(date_str, '%Y-%m-%d').date()
+        except ValueError:
+            return JsonResponse({'status': 'error', 'message': 'Invalid date format.'})
+        
+        try:
+            profile = request.user.profile
+        except UserProfile.DoesNotExist:
+            return JsonResponse({'status': 'error', 'message': 'Profile not found.'})
+        
+        # NEW: only future-dated plans can be edited
+        today = get_effective_today()
+        if selected_date <= today:
+            return JsonResponse({'status': 'error', 'message': 'Only future plans can be edited.'})
+        
+        plan = Plan.objects.filter(user=profile, plan_date=selected_date).first()
+        
+        if not plan:
+            return JsonResponse({'status': 'error', 'message': 'No plan found for this date.'})
+        
+        response_data = {
+            'status': 'success',
+            'plan': {
+                'id': plan.id,
+                'plan_date': plan.plan_date.isoformat(),
+                'plan_type': plan.plan_type,
+                'plan_type_display': dict(Plan.PLAN_TYPE_CHOICES).get(plan.plan_type, 'Regular Study'),
+                'mood_at_creation': plan.mood_at_creation,
+                'energy_level': plan.energy_level,
+                'total_study_hours': float(plan.total_study_hours) if plan.total_study_hours else 0,
+                'status': plan.status,
+                'name': plan.name,
+            }
+        }
+        
+        if plan.plan_type == 'NON_STUDY':
+            response_data['plan']['non_study_reason'] = plan.non_study_reason
+        elif plan.plan_type == 'MOCK_TEST':
+            response_data['plan']['mock_test_subject'] = plan.mock_test_subject
+            response_data['plan']['mock_test_duration'] = float(plan.mock_test_duration) if plan.mock_test_duration else 0
+        elif plan.plan_type == 'CUSTOM':
+            response_data['plan']['custom_title'] = plan.custom_title
+            response_data['plan']['custom_description'] = plan.custom_description
+        
+        return JsonResponse(response_data)
+        
+    except Exception as e:
+        print(f"Get plan edit data error: {e}")
+        import traceback
+        traceback.print_exc()
+        return JsonResponse({'status': 'error', 'message': str(e)})
+
+@login_required
+def get_user_subjects_api(request):
+    """
+    API endpoint to get subjects for the current user based on their exam type.
+    Returns subjects with icons for display in the mock test subject selector.
+    """
+    if request.method != 'GET':
+        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
+    
+    try:
+        profile = request.user.profile
+    except UserProfile.DoesNotExist:
+        return JsonResponse({'status': 'error', 'message': 'Profile not found.'})
+    
+    # Get exam prefix from user's target examination
+    exam_prefix = 'JEE'
+    if profile.target_examination:
+        exam_prefix = profile.target_examination.split('_')[0].upper()
+    
+    # Fetch subjects based on exam type
+    subjects = Subject.objects.filter(
+        models.Q(exam_type='BOTH') | models.Q(exam_type=exam_prefix)
+    ).order_by('display_order')
+    
+    # Subject icons mapping
+    subject_icons = {
+        'Physics': 'fa-atom',
+        'Chemistry': 'fa-flask',
+        'Mathematics': 'fa-square-root-variable',
+        'Biology': 'fa-dna',
+        'English': 'fa-language',
+        'Reasoning': 'fa-brain',
+        'Aptitude': 'fa-calculator',
+        'General': 'fa-book',
+    }
+    
+    subject_colors = {
+        'Physics': '#FF6B6B',
+        'Chemistry': '#4CAF50',
+        'Mathematics': '#6C63FF',
+        'Biology': '#4FD1C5',
+        'English': '#FFA94D',
+        'Reasoning': '#9C88FF',
+        'Aptitude': '#FFD700',
+        'General': '#A8A8C8',
+    }
+    
+    subjects_data = []
+    for subject in subjects:
+        subjects_data.append({
+            'id': subject.id,
+            'name': subject.name,
+            'icon': subject_icons.get(subject.name, 'fa-book'),
+            'color': subject_colors.get(subject.name, '#A8A8C8'),
+            'exam_type': subject.exam_type,
+        })
+    
+    return JsonResponse({
+        'status': 'success',
+        'subjects': subjects_data,
+        'exam_type': exam_prefix,
     })

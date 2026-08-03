@@ -7,8 +7,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard - MyApp</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
-        rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
 </head>
 
@@ -154,7 +153,26 @@
                             </div>
                         </div>
 
-                        {% if has_full_plan and tasks %}
+                        {% if is_generating %}
+                        <div class="empty-tasks generating-plan">
+                            <div class="generating-spinner">
+                                <div class="spinner"></div>
+                            </div>
+                            <h3>🔄 Your Plan is Being Generated</h3>
+                            <p>Our AI is crafting the perfect study plan for you.<br>This may take a moment. You'll be notified when it's ready!</p>
+                            <div class="generating-progress">
+                                <div class="progress-bar">
+                                    <div class="progress-fill" id="generatingProgress" style="width: 0%;"></div>
+                                </div>
+                                <span class="progress-text">Please wait...</span>
+                            </div>
+                            <div class="generating-tip">
+                                <i class="fas fa-lightbulb"></i>
+                                <span>Tip: You can continue browsing while we prepare your plan.</span>
+                            </div>
+                        </div>
+
+                        {% elif has_full_plan and tasks %}
                         <div class="task-list">
                             {% for task in tasks %}
                             <div class="task-item {% if task.is_completed %}completed{% endif %}">
@@ -221,17 +239,39 @@
                             </div>
                             {% endfor %}
                         </div>
+                        
+                        {% elif has_full_plan and total_tasks > 0 and completed_tasks == total_tasks %}
+                        <div class="empty-tasks">
+                            <i class="fas fa-check-circle" style="color: #4CAF50; font-size: 3rem;"></i>
+                            <h3>🎉 All Tasks Completed!</h3>
+                            <p>Great job! You've completed all your tasks for today.</p>
+                        </div>
+                        {% elif generation_status == 'FAILED' %}
+                        <div class="empty-tasks generation-failed">
+                            <i class="fas fa-exclamation-triangle" style="color: #FF6B6B; font-size: 3rem;"></i>
+                            <h3>⚠️ Plan Generation Failed</h3>
+                            <p>Something went wrong while generating your plan.</p>
+                            <button class="btn-dashboard-action generate-plan" onclick="generateFullPlan()" style="margin-top: 1rem;">
+                                <i class="fas fa-redo"></i> Try Again
+                            </button>
+                        </div>
+                        {% elif has_mood and not has_full_plan %}
+                        <div class="empty-tasks">
+                            <i class="fas fa-magic"></i>
+                            <h3>Plan Ready to Generate</h3>
+                            <p>Click "Generate Plan" to create your tasks for today!</p>
+                        </div>
+                        {% elif not has_mood %}
+                        <div class="empty-tasks">
+                            <i class="fas fa-smile"></i>
+                            <h3>How are you feeling today?</h3>
+                            <p>Tell us your mood and we'll create the perfect plan for you.</p>
+                        </div>
                         {% else %}
                         <div class="empty-tasks">
                             <i class="fas fa-calendar-day"></i>
                             <h3>No Tasks for Today</h3>
-                            <p>
-                                {% if has_full_plan and completed_tasks == total_tasks %}
-                                All tasks are completed! 🎉
-                                {% else %}
-                                Click "Generate Plan" to create your tasks for today.
-                                {% endif %}
-                            </p>
+                            <p>Click "Generate Plan" to create your tasks for today.</p>
                         </div>
                         {% endif %}
                     </section>
@@ -287,7 +327,7 @@
                         {% else %}
                         <div class="no-tips-message">
                             <i class="fas fa-lightbulb"></i>
-                            <p>No study tips available yet.<br>Generate a plan to get personalized tips!</p>
+                            <p>No study tips available yet.</p>
                         </div>
                         {% endif %}
                     </div>
@@ -799,8 +839,9 @@
                     
                     setTimeout(() => {
                         hideLoader();
-                        showToast('⏳ Your plan is being generated in the background. You will be notified when it\'s ready!', 'info');
-                    }, 8000);
+                        window.location.reload();
+                        // showToast('⏳ Your plan is being generated in the background. You will be notified when it\'s ready!', 'info');
+                    }, 800);
                     
                 } else if (data.status === 'success' || data.is_complete) {
                     updateLoaderProgress(100);
@@ -948,7 +989,8 @@
                     
                     setTimeout(() => {
                         hideLoader();
-                        showToast('⏳ Your plan is being generated in the background. You will be notified when it\'s ready!', 'info');
+                        window.location.reload();
+                        // showToast('⏳ Your plan is being generated in the background. You will be notified when it\'s ready!', 'info');
                     }, 3000);
                     
                 } else if (data.status === 'success' || data.is_complete) {
@@ -997,8 +1039,9 @@
                     
                     setTimeout(() => {
                         hideLoader();
-                        showToast('⏳ Your plan is being generated in the background. You will be notified when it\'s ready!', 'info');
-                    }, 3000);
+                        window.location.reload();
+                        // showToast('⏳ Your plan is being generated in the background. You will be notified when it\'s ready!', 'info');
+                    }, 800);
                     
                 } else if (data.status === 'success') {
                     updateLoaderProgress(100);

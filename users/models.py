@@ -892,6 +892,58 @@ class Plan(models.Model):
         blank=True,
         help_text="Raw AI response data"
     )
+
+    PLAN_TYPE_CHOICES = [
+        ('REGULAR', 'Regular Study'),
+        ('NON_STUDY', 'Non-Study Day'),
+        ('MOCK_TEST', 'Mock Test'),
+        ('CUSTOM', 'Custom Day'),
+    ]
+    
+    plan_type = models.CharField(
+        max_length=20,
+        choices=PLAN_TYPE_CHOICES,
+        default='REGULAR',
+        help_text="Type of plan for this day"
+    )
+    
+    non_study_reason = models.CharField(
+        max_length=100,
+        blank=True,
+        null=True,
+        help_text="Reason for non-study day"
+    )
+    
+    mock_test_subject = models.CharField(
+        max_length=100,
+        blank=True,
+        null=True,
+        help_text="Subject for mock test"
+    )
+    mock_test_duration = models.DecimalField(
+        max_digits=4,
+        decimal_places=1,
+        null=True,
+        blank=True,
+        help_text="Duration of mock test in hours"
+    )
+    mock_test_score = models.IntegerField(
+        null=True,
+        blank=True,
+        help_text="Mock test score"
+    )
+    
+    custom_title = models.CharField(
+        max_length=200,
+        blank=True,
+        null=True,
+        help_text="Custom title for the day"
+    )
+    custom_description = models.TextField(
+        blank=True,
+        null=True,
+        help_text="Custom description for the day"
+    )
     
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -1083,7 +1135,8 @@ class Task(models.Model):
         except Exception as e:
             print(f"Error updating streak: {e}")
 
-    
+
+
     def _check_chapter_completion(self, chapter):
         """Check if all sub-topics of a chapter are completed"""
         all_subtopics = ChapterSubTopic.objects.filter(chapter=chapter)
