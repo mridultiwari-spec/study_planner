@@ -197,12 +197,14 @@ class UserProfile(models.Model):
         verbose_name=_('Has Coaching')
     )
     
+    # FIXED: Added "Other" option
     COACHING_CHOICES = [
         ('physicswallah', 'PhysicsWallah'),
         ('resonance', 'Resonance'),
         ('allen', 'Allen'),
         ('akash', 'Akash'),
         ('unacademy', 'Unacademy'),
+        ('other_coaching', 'Other'),
     ]
     
     coaching_name = models.CharField(
@@ -213,24 +215,22 @@ class UserProfile(models.Model):
         verbose_name=_('Coaching Name')
     )
     
-    BATCH_CHOICES = [
-        ('morning', 'Morning Batch'),
-        ('evening', 'Evening Batch'),
-    ]
-    
+    # FIXED: Removed choices, storing raw string
     coaching_batch = models.CharField(
-        max_length=20,
-        choices=BATCH_CHOICES,
+        max_length=100,
         blank=True,
         null=True,
-        verbose_name=_('Coaching Batch')
+        verbose_name=_('Coaching Batch'),
+        help_text='Batch timing like "7:00 AM – 12:00 PM (5 hours)"'
     )
+    
     coaching_schedule_image = models.ImageField(
         upload_to='coaching_schedules/',
         blank=True,
         null=True,
         verbose_name=_('Coaching Schedule Image')
     )
+    
     study_hours = models.DecimalField(
         max_digits=4,
         decimal_places=1,
@@ -239,6 +239,48 @@ class UserProfile(models.Model):
         null=True,
         verbose_name=_('Study Hours per Day'),
         help_text='Enter hours between 1 and 24'
+    )
+    
+    weekday_study_hours = models.DecimalField(
+        max_digits=4,
+        decimal_places=1,
+        default=4.0,
+        verbose_name=_('Weekday Study Hours per Day'),
+        help_text='Enter hours between 1 and 24 for weekdays'
+    )
+    
+    weekend_study_hours = models.DecimalField(
+        max_digits=4,
+        decimal_places=1,
+        default=8.0,
+        verbose_name=_('Weekend Study Hours per Day'),
+        help_text='Enter hours between 1 and 24 for weekends'
+    )
+
+    same_target_everyday = models.BooleanField(
+        default=False,
+        verbose_name=_('Same target every day'),
+        help_text='If checked, weekends will use weekday hours'
+    )
+    
+    preferred_morning = models.BooleanField(
+        default=False,
+        verbose_name=_('Morning (5 AM – 11 AM)')
+    )
+
+    preferred_midday = models.BooleanField(
+        default=False,
+        verbose_name=_('Midday (11 AM – 4 PM)')
+    )
+
+    preferred_evening = models.BooleanField(
+        default=False,
+        verbose_name=_('Evening (4 PM – 9 PM)')
+    )
+
+    preferred_night = models.BooleanField(
+        default=False,
+        verbose_name=_('Night (9 PM – 4 AM)')
     )
 
     current_streak = models.IntegerField(
@@ -317,16 +359,14 @@ class UserProfile(models.Model):
             'allen': 'Allen',
             'akash': 'Akash',
             'unacademy': 'Unacademy',
+            'other_coaching': 'Other',
         }
         return COACHING_DISPLAY.get(self.coaching_name, 'Not specified')
     
+    # FIXED: Updated to handle the stored string
     def get_coaching_batch_display(self):
         """Get display value for coaching batch"""
-        BATCH_DISPLAY = {
-            'morning': 'Morning Batch',
-            'evening': 'Evening Batch',
-        }
-        return BATCH_DISPLAY.get(self.coaching_batch, 'Not specified')
+        return self.coaching_batch or 'Not specified'
     
     def is_profile_complete(self):
         """Check if all required fields are filled"""
@@ -1294,7 +1334,7 @@ class WeeklyLeaderboardCache(models.Model):
     user = models.ForeignKey(
         UserProfile,
         on_delete=models.CASCADE,
-        related_name='weekly_leaderboard_entries',  # Changed related_name
+        related_name='weekly_leaderboard_entries',
         verbose_name=_('User')
     )
     week_start = models.DateField(
@@ -1335,7 +1375,7 @@ class WeeklyLeaderboardCache(models.Model):
         help_text="Days with 100% completion"
     )
     
-    # Scores
+    
     raw_score = models.DecimalField(
         max_digits=10,
         decimal_places=4,
@@ -1359,7 +1399,7 @@ class WeeklyLeaderboardCache(models.Model):
         help_text="Current rank position"
     )
     
-    # Metadata
+    
     calculated_at = models.DateTimeField(
         auto_now_add=True,
         help_text="When this entry was calculated"

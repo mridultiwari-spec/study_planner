@@ -459,6 +459,13 @@ def profile_edit_view(request):
         'coaching_name': profile.coaching_name if profile else '',
         'coaching_batch': profile.coaching_batch if profile else '',
         'study_hours': float(profile.study_hours) if profile and profile.study_hours else 4.0,
+        'weekday_study_hours': float(profile.weekday_study_hours) if profile and profile.weekday_study_hours else 4.0,
+        'weekend_study_hours': float(profile.weekend_study_hours) if profile and profile.weekend_study_hours else 8.0,
+        'same_target_everyday': profile.same_target_everyday if profile else False,
+        'preferred_morning': profile.preferred_morning if profile else False,
+        'preferred_midday': profile.preferred_midday if profile else False,
+        'preferred_evening': profile.preferred_evening if profile else False,
+        'preferred_night': profile.preferred_night if profile else False,
     }
     return render(request, 'users/profile_setup.html', context)
 
@@ -476,35 +483,63 @@ def complete_profile_setup(request):
             profile = UserProfile(user=request.user)
             is_new = True
 
+        
         profile.first_name = request.POST.get('first_name', '').strip()
         profile.last_name = request.POST.get('last_name', '').strip()
         profile.contact_no = request.POST.get('contact_no', '').strip()
-
         profile.academic_status = request.POST.get('academic_status', '11th')
         profile.years_dropped = request.POST.get('years_dropped', '').strip()
         profile.target_examination = request.POST.get('target_examination', 'jee_2027')
         profile.expected_exam_date = request.POST.get('expected_exam_date') or None
 
+        
         has_coaching = request.POST.get('has_coaching', 'no')
         profile.has_coaching = has_coaching == 'yes'
 
-        if has_coaching == 'yes':
-            profile.coaching_name = request.POST.get('coaching_name', '')
-            profile.coaching_batch = request.POST.get('coaching_batch', '')
+        
+        coaching_name = request.POST.get('coaching_name', '')
+        if coaching_name == 'other_coaching':
+           
+            profile.coaching_name = coaching_name
         else:
-            profile.coaching_name = None
-            profile.coaching_batch = None
+            profile.coaching_name = coaching_name if coaching_name else None
+
+        
+        
+        
+        if 'coaching_batch' in request.POST:
+            profile.coaching_batch = request.POST.get('coaching_batch', '')
 
         if 'coaching_schedule_image' in request.FILES:
             profile.coaching_schedule_image = request.FILES['coaching_schedule_image']
 
-        study_hours = request.POST.get('study_hours')
-        if study_hours:
+        
+        weekday_hours = request.POST.get('weekday_study_hours')
+        if weekday_hours:
             try:
-                profile.study_hours = float(study_hours)
+                profile.weekday_study_hours = float(weekday_hours)
             except ValueError:
-                profile.study_hours = 4.0
+                profile.weekday_study_hours = 4.0
 
+        weekend_hours = request.POST.get('weekend_study_hours')
+        if weekend_hours:
+            try:
+                profile.weekend_study_hours = float(weekend_hours)
+            except ValueError:
+                profile.weekend_study_hours = 8.0
+
+        profile.same_target_everyday = request.POST.get('same_target_everyday') == 'on'
+
+        
+        profile.preferred_morning = request.POST.get('preferred_morning') == 'on'
+        profile.preferred_midday = request.POST.get('preferred_midday') == 'on'
+        profile.preferred_evening = request.POST.get('preferred_evening') == 'on'
+        profile.preferred_night = request.POST.get('preferred_night') == 'on'
+
+        
+        profile.study_hours = profile.weekday_study_hours
+
+        
         if 'image' in request.FILES:
             profile.image = request.FILES['image']
 
@@ -519,6 +554,8 @@ def complete_profile_setup(request):
 
     except Exception as e:
         print(f"Profile setup error: {e}")
+        import traceback
+        traceback.print_exc()
         return JsonResponse({'success': False, 'message': str(e)})
 
 @login_required
@@ -2331,7 +2368,7 @@ def get_available_leaderboard_weeks(n=4):
 def get_week_label(week_offset):
     if week_offset == 0:
         return 'This Week'
-    if week_offset == 1:
+    if week_offset == 1: 
         return 'Last Week'
     return f'{week_offset} Weeks Ago'
 
@@ -3031,7 +3068,7 @@ def create_future_plan_api(request):
         
         profile = request.user.profile
         
-        # Check if a plan already exists for this date
+        
         existing_plan = Plan.objects.filter(
             user=profile,
             plan_date=future_date
@@ -3039,12 +3076,12 @@ def create_future_plan_api(request):
         
         is_update = existing_plan is not None
         
-        # Get or create the plan
+        
         if is_update:
             plan = existing_plan
-            # Store old tasks to delete them if needed
+            
             old_tasks = Task.objects.filter(plan=plan)
-            # Delete tasks (will recreate if REGULAR)
+            
             old_tasks.delete()
         else:
             plan = Plan.objects.create(
@@ -3054,11 +3091,11 @@ def create_future_plan_api(request):
                 plan_type=plan_type,
             )
         
-        # Update plan fields
+        
         plan.plan_type = plan_type
         plan.status = PlanStatusChoices.PENDING
         
-        # Reset plan type specific fields
+        
         plan.non_study_reason = None
         plan.mock_test_subject = None
         plan.mock_test_duration = None
@@ -3070,7 +3107,7 @@ def create_future_plan_api(request):
         plan.remaining_study_hours = None
         plan.completed_study_hours = 0
         
-        # Set fields based on plan type
+        
         if plan_type == 'NON_STUDY':
             plan.non_study_reason = data.get('reason', 'Not specified')
             plan.total_study_hours = 0
@@ -3094,7 +3131,7 @@ def create_future_plan_api(request):
             plan.total_study_hours = data.get('hours', 0)
             plan.remaining_study_hours = data.get('hours', 0)
             
-        else:  # REGULAR
+        else:
             mood = data.get('mood', 'NEUTRAL')
             hours = data.get('hours', 4.0)
             plan.mood_at_creation = mood
@@ -3103,7 +3140,7 @@ def create_future_plan_api(request):
             plan.remaining_study_hours = hours
             plan.completed_study_hours = 0
         
-        # Update name
+        
         plan.name = f"{dict(Plan.PLAN_TYPE_CHOICES).get(plan_type, 'Plan')} - {future_date.strftime('%b %d, %Y')}"
         
         plan.save()
@@ -3194,19 +3231,19 @@ def delete_plan_api(request):
         except UserProfile.DoesNotExist:
             return JsonResponse({'status': 'error', 'message': 'Profile not found.'})
         
-        # Get the plan
+        
         plan = Plan.objects.filter(user=profile, plan_date=selected_date).first()
         
         if not plan:
             return JsonResponse({'status': 'error', 'message': 'No plan found for this date.'})
         
-        # Delete associated tasks first
+        
         Task.objects.filter(plan=plan).delete()
         
-        # Delete the plan
+        
         plan.delete()
         
-        # Also delete daily history if exists
+        
         DailyHistory.objects.filter(user=profile, entry_date=selected_date).delete()
         
         return JsonResponse({
@@ -3245,7 +3282,7 @@ def get_plan_edit_data_api(request):
         except UserProfile.DoesNotExist:
             return JsonResponse({'status': 'error', 'message': 'Profile not found.'})
         
-        # NEW: only future-dated plans can be edited
+        
         today = get_effective_today()
         if selected_date <= today:
             return JsonResponse({'status': 'error', 'message': 'Only future plans can be edited.'})
@@ -3301,17 +3338,17 @@ def get_user_subjects_api(request):
     except UserProfile.DoesNotExist:
         return JsonResponse({'status': 'error', 'message': 'Profile not found.'})
     
-    # Get exam prefix from user's target examination
+    
     exam_prefix = 'JEE'
     if profile.target_examination:
         exam_prefix = profile.target_examination.split('_')[0].upper()
     
-    # Fetch subjects based on exam type
+   
     subjects = Subject.objects.filter(
         models.Q(exam_type='BOTH') | models.Q(exam_type=exam_prefix)
     ).order_by('display_order')
     
-    # Subject icons mapping
+    
     subject_icons = {
         'Physics': 'fa-atom',
         'Chemistry': 'fa-flask',

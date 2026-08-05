@@ -61,7 +61,7 @@
         <main class="main-content">
             <header class="main-header">
                 <div>
-                    <h1><span class="header-icon">📋</span> Study Plans</h1>
+                    <h1><span>📋</span> Study Plans</h1>
                     <p class="header-subtitle">Click any date on the calendar to view its history, or click a future date to schedule it.</p>
                 </div>
                 <div class="header-actions">
@@ -305,7 +305,7 @@
                     </div>
                 </div>
 
-                <!-- RIGHT PANEL - Tasks List -->
+                
                 <div class="history-right-panel">
                     <div class="panel-section tasks-section-panel">
                         <div class="panel-section-header">
@@ -335,7 +335,7 @@
             <button class="modal-close-btn" onclick="closeFuturePlanModal()">
                 <i class="fas fa-times"></i>
             </button>
-            <div class="modal-icon">📅</div>
+            
             <div class="modal-title">Plan a Future Day</div>
             <div class="modal-message" id="futurePlanModalSubtitle">Schedule what you want to do on this date</div>
 
@@ -408,12 +408,12 @@
                 </div>
 
                 <div id="mockTestFields" class="plan-type-fields" style="display: none;">
-    <!-- Dynamic Subject Selection -->
+   
     <div class="form-group">
         <label><i class="fas fa-book"></i> Select Subjects</label>
         <div class="subject-checkbox-group" id="mockSubjectGroup">
             <div id="mockSubjectCheckboxes" class="subject-checkbox-grid">
-                <!-- Dynamically populated -->
+                
                 <div class="subject-loading">
                     <i class="fas fa-spinner fa-spin"></i>
                     <span>Loading subjects...</span>
@@ -580,7 +580,7 @@
         </div>
     </div>
 
-    <!-- Delete Confirmation Modal -->
+    
     <div class="modal-overlay" id="deleteConfirmModal">
         <div class="modal-box" style="max-width: 400px;">
             <button class="modal-close-btn" onclick="closeDeleteConfirmModal()">
@@ -722,11 +722,7 @@
             }, 3000);
         }
 
-        // ============================================================
-        // DAY CLICK ROUTER
-        // Future date + no plan -> open future plan modal (prefilled)
-        // Everything else       -> open date history modal
-        // ============================================================
+        
         function handleDayClick(dateStr, isFuture, hasPlan) {
             if (isFuture && !hasPlan) {
                 openFuturePlanModal(dateStr);
@@ -743,7 +739,7 @@
             const emptyState = document.getElementById('historyEmptyState');
             const planActions = document.getElementById('planActions');
 
-            // Reset
+            
             loading.style.display = 'block';
             tasksList.style.display = 'none';
             tasksList.innerHTML = '';
@@ -778,12 +774,12 @@
                     return;
                 }
 
-                // --- Store plan ID for edit/delete ---
+               
                 if (data.has_full_plan && data.plan_id) {
                     currentHistoryPlanId = data.plan_id;
                 }
 
-                // --- Update Header ---
+                
                 const statusBadge = document.getElementById('historyStatusBadge');
                 if (data.is_future) {
                     statusBadge.textContent = 'Future';
@@ -803,14 +799,14 @@
                     statusBadge.className = 'status-badge pending';
                 }
 
-                // --- Update Stats ---
+                
                 const completion = data.completion_percentage || 0;
                 document.getElementById('historyCompletion').textContent = completion > 0 ? `${Math.round(completion)}%` : '--';
                 document.getElementById('historyTasks').textContent = data.total_tasks || 0;
                 document.getElementById('historyHours').textContent = data.study_hours ? `${data.study_hours}h` : '--';
                 document.getElementById('historyTaskCount').textContent = data.total_tasks || 0;
 
-                // --- Update Status Display ---
+                
                 const statusDisplay = document.getElementById('historyStatusDisplay');
                 if (data.is_future) {
                     statusDisplay.textContent = '📅 Future Date';
@@ -827,7 +823,7 @@
                     statusDisplay.style.color = 'var(--gray)';
                 }
 
-                // --- Update Mood ---
+                
                 const moodSection = document.getElementById('historyMoodSection');
                 if (data.mood) {
                     document.getElementById('historyMoodEmoji').textContent = data.mood.emoji || '🤔';
@@ -842,7 +838,7 @@
                     moodSection.classList.remove('recovery');
                 }
 
-                // --- Update Plan Type ---
+                
                 const planTypeContainer = document.getElementById('historyPlanTypeContainer');
                 if (data.plan_type && data.plan_type !== 'REGULAR') {
                     planTypeContainer.style.display = 'block';
@@ -884,14 +880,14 @@
                     planTypeContainer.style.display = 'none';
                 }
 
-                // --- Show/Hide Action Buttons ---
+                
                 if (data.has_full_plan && data.is_future) { 
                     planActions.style.display = 'flex';
                 } else {
                     planActions.style.display = 'none';
                 }
 
-                // --- Update Tasks (Right Panel) ---
+                
                 const tasks = data.tasks || [];
                 if (tasks.length > 0) {
                     tasksList.style.display = 'block';
@@ -942,10 +938,6 @@
                 closeDateHistory();
             }
         });
-
-        // ============================================================
-        // FUTURE PLAN FUNCTIONS
-        // ============================================================
 
         function openFuturePlanModal(dateStr) {
             document.getElementById('futurePlanModal').style.display = 'flex';
@@ -1074,9 +1066,7 @@
             }
         }
 
-        // ============================================================
-        // EDIT/DELETE PLAN FUNCTIONS
-        // ============================================================
+       
 
         let currentEditPlanDate = null;
 
@@ -1087,7 +1077,7 @@
                 return;
             }
             
-            // Close history modal
+          
             document.getElementById('dateHistoryModal').style.display = 'none';
             
             showLoader('Loading plan details...');
@@ -1104,20 +1094,20 @@
                 if (data.status === 'success') {
                     const plan = data.plan;
                     
-                    // Store the date for the update
+                    
                     currentEditPlanDate = plan.plan_date;
                     document.getElementById('editPlanDate').value = plan.plan_date;
                     
-                    // Set date in subtitle
+                    
                     const dateObj = new Date(plan.plan_date + 'T00:00:00');
                     const options = { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' };
                     document.getElementById('editPlanModalSubtitle').textContent = 
                         `Update your plan for ${dateObj.toLocaleDateString('en-US', options)}`;
                     
-                    // Set plan type
+                    
                     selectEditPlanType(plan.plan_type);
                     
-                    // Populate fields based on plan type
+                    
                     if (plan.plan_type === 'REGULAR') {
                         document.getElementById('editMood').value = plan.mood_at_creation || 'NEUTRAL';
                         document.getElementById('editHours').value = plan.total_study_hours || 4;
@@ -1157,11 +1147,6 @@
             toggleEditPlanTypeFields();
         }
 
-
-        // ============================================================
-// DYNAMIC SUBJECT LOADER
-// ============================================================
-
 let loadedSubjects = [];
 let loadedEditSubjects = [];
 
@@ -1169,7 +1154,7 @@ function loadMockSubjects() {
     const container = document.getElementById('mockSubjectCheckboxes');
     if (!container) return;
     
-    // Show loading state
+    
     container.innerHTML = `
         <div class="subject-loading">
             <i class="fas fa-spinner fa-spin"></i>
@@ -1215,7 +1200,7 @@ function loadEditMockSubjects() {
     const container = document.getElementById('editMockSubjectCheckboxes');
     if (!container) return;
     
-    // Show loading state
+    
     container.innerHTML = `
         <div class="subject-loading">
             <i class="fas fa-spinner fa-spin"></i>
@@ -1272,7 +1257,7 @@ function renderSubjectCheckboxes(containerId, subjects, prefix) {
     }
     
     let html = '';
-    // Default select first 3 subjects (Physics, Chemistry, Mathematics) or all if less
+   
     const defaultSelected = ['Physics', 'Chemistry', 'Mathematics'];
     
     subjects.forEach(subject => {
@@ -1295,7 +1280,7 @@ function renderSubjectCheckboxes(containerId, subjects, prefix) {
     
     container.innerHTML = html;
     
-    // Update hint with exam type
+    
     const hint = document.getElementById('mockSubjectHint');
     if (hint && subjects.length > 0) {
         const examType = subjects[0].exam_type === 'BOTH' ? 'your exam' : subjects[0].exam_type;
@@ -1303,13 +1288,13 @@ function renderSubjectCheckboxes(containerId, subjects, prefix) {
     }
 }
 
-// Load subjects when modal opens
+
 function openFuturePlanModal(dateStr) {
     document.getElementById('futurePlanModal').style.display = 'flex';
     document.getElementById('futureDate').value = dateStr;
     selectPlanType('REGULAR');
     
-    // Load subjects for mock test
+   
     loadMockSubjects();
 
     const dateObj = new Date(dateStr + 'T00:00:00');
@@ -1318,7 +1303,7 @@ function openFuturePlanModal(dateStr) {
         `Schedule what you want to do on ${dateObj.toLocaleDateString('en-US', options)}`;
 }
 
-// Load subjects when edit modal opens
+
 function openEditPlanModal() {
     const planId = currentHistoryPlanId;
     if (!planId) {
@@ -1326,10 +1311,10 @@ function openEditPlanModal() {
         return;
     }
     
-    // Close history modal
+   
     document.getElementById('dateHistoryModal').style.display = 'none';
     
-    // Load subjects for edit mock test
+    
     loadEditMockSubjects();
     
     showLoader('Loading plan details...');
@@ -1362,10 +1347,10 @@ function openEditPlanModal() {
             } else if (plan.plan_type === 'NON_STUDY') {
                 document.getElementById('editNonStudyReason').value = plan.non_study_reason || 'Other';
             } else if (plan.plan_type === 'MOCK_TEST') {
-                // Pre-select subjects if they exist
+                
                 if (plan.mock_test_subject) {
                     const subjects = plan.mock_test_subject.split(', ').map(s => s.trim());
-                    // Wait for subjects to load then check the ones that match
+                    
                     setTimeout(() => {
                         document.querySelectorAll('#editMockSubjectCheckboxes input[type="checkbox"]').forEach(checkbox => {
                             if (subjects.includes(checkbox.value)) {
@@ -1395,7 +1380,7 @@ function openEditPlanModal() {
     });
 }
 
-// Update createFuturePlan to handle dynamic subjects
+
 function createFuturePlan(event) {
     event.preventDefault();
 
@@ -1466,7 +1451,7 @@ function createFuturePlan(event) {
     });
 }
 
-// Update updatePlan to handle dynamic edit subjects
+
 function updatePlan(event) {
     event.preventDefault();
     
@@ -1674,7 +1659,7 @@ function updatePlan(event) {
             });
         }
 
-        // Close modals on overlay click
+        
         document.getElementById('editPlanModal')?.addEventListener('click', function(e) {
             if (e.target === this) closeEditPlanModal();
         });

@@ -209,9 +209,6 @@ class GeminiPlanGenerator:
         else:
             candidates.sort(key=lambda c: -c['pending_sub_topics'])
         return candidates[0]['subject']
-
-    
-
     def _build_prompt(self, user_profile, plan, chapter_progress, backlog_items,
                        yesterday_summary, mood, adjusted_hours, completed_tasks,
                        completed_hours, syllabus_forecast, subject_snapshot,
