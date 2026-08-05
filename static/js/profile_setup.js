@@ -203,37 +203,90 @@ document.addEventListener("DOMContentLoaded", function () {
       yearsDroppedGroup.style.display = "block";
     }
   }
+  
   const coachingYes = document.getElementById("coachingYes");
   const coachingNo = document.getElementById("coachingNo");
+  const coachingOnline = document.getElementById("coachingOnline");
   const coachingDetails = document.getElementById("coachingDetails");
+  
+  function updateCoachingActiveClass(selectedValue) {
+    const coachingOptions = document.querySelectorAll('.coaching-option');
+    coachingOptions.forEach(option => {
+      const radio = option.querySelector('input[type="radio"]');
+      if (radio && radio.value === selectedValue) {
+        option.classList.add('active');
+      } else {
+        option.classList.remove('active');
+      }
+    });
+  }
 
   function toggleCoaching() {
     if (coachingYes && coachingYes.checked) {
       coachingDetails.style.display = "block";
-    } else if (coachingNo && coachingNo.checked) {
+      updateCoachingActiveClass('yes');
+    } else if (coachingOnline && coachingOnline.checked) {
       coachingDetails.style.display = "none";
+      updateCoachingActiveClass('online');
       const coachingName = document.getElementById("coachingName");
-      const coachingBatch = document.getElementById("coachingBatch");
       if (coachingName) coachingName.value = "";
-      if (coachingBatch) coachingBatch.value = "";
+    } else {
+      coachingDetails.style.display = "none";
+      updateCoachingActiveClass('no');
+      const coachingName = document.getElementById("coachingName");
+      if (coachingName) coachingName.value = "";
     }
   }
+  
   if (coachingYes) {
     coachingYes.addEventListener("change", toggleCoaching);
   }
   if (coachingNo) {
     coachingNo.addEventListener("change", toggleCoaching);
   }
+  if (coachingOnline) {
+    coachingOnline.addEventListener("change", toggleCoaching);
+  }
+
   if (coachingYes && coachingYes.checked) {
     coachingDetails.style.display = "block";
-  } else if (coachingNo && coachingNo.checked) {
+    updateCoachingActiveClass('yes');
+  } else if (coachingOnline && coachingOnline.checked) {
     coachingDetails.style.display = "none";
-  }
-  const hasCoaching = document.querySelector('input[name="hasCoaching"][value="yes"]:checked');
-  if (hasCoaching) {
-    coachingDetails.style.display = "block";
+    updateCoachingActiveClass('online');
   } else {
     coachingDetails.style.display = "none";
+    updateCoachingActiveClass('no');
+  }
+
+  toggleSameTarget();
+  detectStudyStyle();
+
+  const timingCheckboxes = document.querySelectorAll('.timing-option input[type="checkbox"]');
+  timingCheckboxes.forEach(checkbox => {
+    checkbox.addEventListener('change', detectStudyStyle);
+  });
+
+  const weekdayInput = document.getElementById('weekdayStudyHours');
+  const weekendInput = document.getElementById('weekendStudyHours');
+  const sameTarget = document.getElementById('sameTargetEveryday');
+
+  if (weekdayInput) {
+    weekdayInput.addEventListener('input', function() {
+      if (sameTarget && sameTarget.checked) {
+        if (weekendInput) {
+          weekendInput.value = this.value;
+        }
+      }
+    });
+  }
+
+  if (weekendInput) {
+    weekendInput.addEventListener('input', function() {
+      let value = parseFloat(this.value) || 0;
+      value = Math.max(0.5, Math.min(24, value));
+      this.value = value;
+    });
   }
 
   updateSummary();
@@ -294,6 +347,7 @@ function updateProgress(step) {
     }
   });
 }
+
 function validateStep(step) {
   let isValid = true;
   let errorMessage = "";
@@ -337,15 +391,17 @@ function validateStep(step) {
       errorMessage = "Please select your target examination.";
     }
   } else if (step === 3) {
-    const studyHours = document.getElementById("studyHours").value;
-    if (!studyHours) {
+    const weekdayHours = document.getElementById("weekdayStudyHours").value;
+    const weekendHours = document.getElementById("weekendStudyHours").value;
+    
+    if (!weekdayHours || parseFloat(weekdayHours) < 0.5 || parseFloat(weekdayHours) > 24) {
       isValid = false;
-      errorMessage = "Please enter your daily study hours.";
-      document.getElementById("studyHours").focus();
-    } else if (parseFloat(studyHours) < 1 || parseFloat(studyHours) > 24) {
+      errorMessage = "Please enter valid weekday study hours (0.5 - 24).";
+      document.getElementById("weekdayStudyHours").focus();
+    } else if (!weekendHours || parseFloat(weekendHours) < 0.5 || parseFloat(weekendHours) > 24) {
       isValid = false;
-      errorMessage = "Study hours must be between 1 and 24 hours.";
-      document.getElementById("studyHours").focus();
+      errorMessage = "Please enter valid weekend study hours (0.5 - 24).";
+      document.getElementById("weekendStudyHours").focus();
     }
   }
 
@@ -385,31 +441,42 @@ function showError(message) {
     cardBody.prepend(errorDiv);
   }
 }
+
 function updateSummary() {
   const summaryContainer = document.getElementById("profileSummary");
   if (!summaryContainer) return;
 
-  const firstName =
-    document.getElementById("firstName").value.trim() || "Not provided";
-  const lastName =
-    document.getElementById("lastName").value.trim() || "Not provided";
+  const firstName = document.getElementById("firstName").value.trim() || "Not provided";
+  const lastName = document.getElementById("lastName").value.trim() || "Not provided";
   const email = document.getElementById("email").value || "Not provided";
-  const contactNo =
-    document.getElementById("contactNo").value.trim() || "Not provided";
-  const academicStatus =
-    document.getElementById("academicStatus").value || "Not selected";
-  const yearsDropped =
-    document.getElementById("yearsDropped").value.trim() || "N/A";
-  const targetExam =
-    document.getElementById("targetExam").value || "Not selected";
+  const contactNo = document.getElementById("contactNo").value.trim() || "Not provided";
+  const academicStatus = document.getElementById("academicStatus").value || "Not selected";
+  const yearsDropped = document.getElementById("yearsDropped").value.trim() || "N/A";
+  const targetExam = document.getElementById("targetExam").value || "Not selected";
   const examDate = document.getElementById("examDate").value || "Not selected";
 
   const coachingYes = document.getElementById("coachingYes");
   const coachingNo = document.getElementById("coachingNo");
-  const hasCoaching = coachingYes && coachingYes.checked ? "Yes" : "No";
+  const coachingOnline = document.getElementById("coachingOnline");
+  
+  let coachingStatus = "No coaching";
+  if (coachingYes && coachingYes.checked) {
+    coachingStatus = "Yes, in coaching";
+  } else if (coachingOnline && coachingOnline.checked) {
+    coachingStatus = "Online courses + self-prep";
+  }
+  
   const coachingName = document.getElementById("coachingName").value || "N/A";
-  const coachingBatch = document.getElementById("coachingBatch").value || "N/A";
-  const studyHours = document.getElementById("studyHours").value || "N/A";
+  const coachingBatch = document.getElementById("coachingBatch").value || "Not selected";
+  
+  const weekdayHours = document.getElementById("weekdayStudyHours").value || "4";
+  const weekendHours = document.getElementById("weekendStudyHours").value || "8";
+  const sameTarget = document.getElementById("sameTargetEveryday").checked ? "Yes" : "No";
+  
+  const morning = document.getElementById("preferredMorning").checked ? "✓" : "✗";
+  const midday = document.getElementById("preferredMidday").checked ? "✓" : "✗";
+  const evening = document.getElementById("preferredEvening").checked ? "✓" : "✗";
+  const night = document.getElementById("preferredNight").checked ? "✓" : "✗";
 
   const statusLabels = {
     "11th": "11th",
@@ -434,11 +501,6 @@ function updateSummary() {
     allen: "Allen",
     akash: "Akash",
     unacademy: "Unacademy",
-  };
-
-  const batchLabels = {
-    morning: "Morning Batch",
-    evening: "Evening Batch",
   };
 
   summaryContainer.innerHTML = `
@@ -468,11 +530,27 @@ function updateSummary() {
         </div>
         <div class="summary-item">
             <span class="summary-label">Coaching</span>
-            <span class="summary-value">${hasCoaching === "Yes" ? `${coachingLabels[coachingName] || coachingName} (${batchLabels[coachingBatch] || coachingBatch})` : "No coaching"}</span>
+            <span class="summary-value">${coachingStatus === "No coaching" ? coachingStatus : `${coachingStatus}${coachingStatus !== "Online courses + self-prep" ? ` (${coachingLabels[coachingName] || coachingName})` : ""}`}</span>
         </div>
         <div class="summary-item">
-            <span class="summary-label">Daily Study Hours</span>
-            <span class="summary-value">${studyHours} hours</span>
+            <span class="summary-label">Batch</span>
+            <span class="summary-value">${coachingBatch}</span>
+        </div>
+        <div class="summary-item">
+            <span class="summary-label">Weekday Study Hours</span>
+            <span class="summary-value">${weekdayHours} hours</span>
+        </div>
+        <div class="summary-item">
+            <span class="summary-label">Weekend Study Hours</span>
+            <span class="summary-value">${weekendHours} hours</span>
+        </div>
+        <div class="summary-item">
+            <span class="summary-label">Same Target Every Day</span>
+            <span class="summary-value">${sameTarget}</span>
+        </div>
+        <div class="summary-item">
+            <span class="summary-label">Study Timings</span>
+            <span class="summary-value">🌅 ${morning} | ☀️ ${midday} | 🌆 ${evening} | 🌙 ${night}</span>
         </div>
     `;
 }
@@ -482,52 +560,42 @@ function completeProfile() {
     return;
   }
 
-  const csrfToken =
-    document.getElementById("csrfToken")?.value || getCookie("csrftoken");
+  const csrfToken = document.getElementById("csrfToken")?.value || getCookie("csrftoken");
 
   const formData = new FormData();
 
-  formData.append(
-    "first_name",
-    document.getElementById("firstName").value.trim(),
-  );
-  formData.append(
-    "last_name",
-    document.getElementById("lastName").value.trim(),
-  );
-  formData.append(
-    "contact_no",
-    document.getElementById("contactNo").value.trim(),
-  );
-  formData.append(
-    "academic_status",
-    document.getElementById("academicStatus").value,
-  );
-  formData.append(
-    "years_dropped",
-    document.getElementById("yearsDropped").value.trim(),
-  );
-  formData.append(
-    "target_examination",
-    document.getElementById("targetExam").value,
-  );
-  formData.append(
-    "expected_exam_date",
-    document.getElementById("examDate").value,
-  );
-  formData.append(
-    "has_coaching",
-    document.getElementById("coachingYes").checked ? "yes" : "no",
-  );
-  formData.append(
-    "coaching_name",
-    document.getElementById("coachingName").value,
-  );
-  formData.append(
-    "coaching_batch",
-    document.getElementById("coachingBatch").value,
-  );
-  formData.append("study_hours", document.getElementById("studyHours").value);
+  formData.append("first_name", document.getElementById("firstName").value.trim());
+  formData.append("last_name", document.getElementById("lastName").value.trim());
+  formData.append("contact_no", document.getElementById("contactNo").value.trim());
+
+  formData.append("academic_status", document.getElementById("academicStatus").value);
+  formData.append("years_dropped", document.getElementById("yearsDropped").value.trim());
+  formData.append("target_examination", document.getElementById("targetExam").value);
+  formData.append("expected_exam_date", document.getElementById("examDate").value);
+
+  const coachingYes = document.getElementById("coachingYes");
+  const coachingNo = document.getElementById("coachingNo");
+  const coachingOnline = document.getElementById("coachingOnline");
+  
+  let hasCoaching = "no";
+  if (coachingYes && coachingYes.checked) {
+    hasCoaching = "yes";
+  } else if (coachingOnline && coachingOnline.checked) {
+    hasCoaching = "online";
+  }
+  
+  formData.append("has_coaching", hasCoaching);
+  formData.append("coaching_name", document.getElementById("coachingName").value);
+  formData.append("coaching_batch", document.getElementById("coachingBatch").value);
+
+  formData.append("weekday_study_hours", document.getElementById("weekdayStudyHours").value);
+  formData.append("weekend_study_hours", document.getElementById("weekendStudyHours").value);
+  formData.append("same_target_everyday", document.getElementById("sameTargetEveryday").checked ? "on" : "off");
+
+  formData.append("preferred_morning", document.getElementById("preferredMorning").checked ? "on" : "off");
+  formData.append("preferred_midday", document.getElementById("preferredMidday").checked ? "on" : "off");
+  formData.append("preferred_evening", document.getElementById("preferredEvening").checked ? "on" : "off");
+  formData.append("preferred_night", document.getElementById("preferredNight").checked ? "on" : "off");
 
   const imageInput = document.getElementById("profileImage");
   if (imageInput && imageInput.files.length > 0) {
@@ -539,6 +607,12 @@ function completeProfile() {
     formData.append("coaching_schedule_image", scheduleInput.files[0]);
   }
 
+  const completeBtn = document.querySelector(".btn-complete");
+  if (completeBtn) {
+    completeBtn.disabled = true;
+    completeBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+  }
+
   fetch("/profile/setup/complete/", {
     method: "POST",
     headers: {
@@ -548,6 +622,11 @@ function completeProfile() {
   })
     .then((response) => response.json())
     .then((data) => {
+      if (completeBtn) {
+        completeBtn.disabled = false;
+        completeBtn.innerHTML = '<i class="fas fa-check"></i> Complete Profile';
+      }
+      
       if (data.success) {
         window.location.href = data.redirect_url || "/dashboard/";
       } else {
@@ -555,6 +634,10 @@ function completeProfile() {
       }
     })
     .catch((error) => {
+      if (completeBtn) {
+        completeBtn.disabled = false;
+        completeBtn.innerHTML = '<i class="fas fa-check"></i> Complete Profile';
+      }
       showError("Network error. Please try again.");
     });
 }
@@ -582,3 +665,130 @@ console.log(
   "%cComplete your profile to get started!",
   "font-size: 14px; color: #6B6B8A;",
 );
+
+// ============================================================
+// STUDY HOURS FUNCTIONS
+// ============================================================
+function adjustHours(type, delta) {
+    const inputId = type === 'weekday' ? 'weekdayStudyHours' : 'weekendStudyHours';
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    
+    let value = parseFloat(input.value) || 0;
+    value = Math.round((value + delta) * 10) / 10;
+    value = Math.max(0.5, Math.min(24, value));
+    input.value = value;
+    
+    if (type === 'weekday') {
+        const sameTarget = document.getElementById('sameTargetEveryday');
+        if (sameTarget && sameTarget.checked) {
+            const weekendInput = document.getElementById('weekendStudyHours');
+            if (weekendInput) {
+                weekendInput.value = value;
+            }
+        }
+    }
+}
+
+function toggleSameTarget() {
+    const checkbox = document.getElementById('sameTargetEveryday');
+    const weekendInput = document.getElementById('weekendStudyHours');
+    const weekdayInput = document.getElementById('weekdayStudyHours');
+    const weekendGroup = document.getElementById('weekendHoursGroup');
+    
+    if (checkbox.checked) {
+        if (weekendInput && weekdayInput) {
+            weekendInput.value = weekdayInput.value;
+        }
+        if (weekendInput) {
+            weekendInput.disabled = true;
+            weekendInput.style.opacity = '0.5';
+        }
+        if (weekendGroup) {
+            weekendGroup.style.opacity = '0.6';
+        }
+    } else {
+        if (weekendInput) {
+            weekendInput.disabled = false;
+            weekendInput.style.opacity = '1';
+        }
+        if (weekendGroup) {
+            weekendGroup.style.opacity = '1';
+        }
+    }
+}
+
+// ============================================================
+// STUDY STYLE DETECTION
+// ============================================================
+function detectStudyStyle() {
+    const morning = document.getElementById('preferredMorning');
+    const midday = document.getElementById('preferredMidday');
+    const evening = document.getElementById('preferredEvening');
+    const night = document.getElementById('preferredNight');
+    const styleDisplay = document.getElementById('studyStyleValue');
+    
+    if (!styleDisplay) return;
+    
+    const selected = [];
+    if (morning && morning.checked) selected.push('morning');
+    if (midday && midday.checked) selected.push('midday');
+    if (evening && evening.checked) selected.push('evening');
+    if (night && night.checked) selected.push('night');
+    
+    if (selected.length === 0) {
+        styleDisplay.textContent = 'Not set yet';
+        styleDisplay.style.color = 'var(--gray)';
+        return;
+    }
+    
+    let style = 'Balanced';
+    let color = 'var(--primary-light)';
+    
+    if (selected.includes('morning') && !selected.includes('night')) {
+        style = '🌅 Early Bird';
+        color = '#FFA94D';
+    } else if (selected.includes('night') && !selected.includes('morning')) {
+        style = '🌙 Night Owl';
+        color = '#9C88FF';
+    } else if (selected.includes('morning') && selected.includes('night')) {
+        style = '🦉 Flexible';
+        color = '#4FD1C5';
+    } else if (selected.includes('midday') && selected.includes('evening')) {
+        style = '☀️ Day Person';
+        color = '#FFD700';
+    } else if (selected.length >= 3) {
+        style = '🔄 All-Rounder';
+        color = '#6C63FF';
+    }
+    
+    styleDisplay.textContent = style;
+    styleDisplay.style.color = color;
+}
+
+// ============================================================
+// COACHING FIELDS TOGGLE
+// ============================================================
+function toggleCoachingFields(value) {
+    const details = document.getElementById('coachingDetails');
+    const coachingOptions = document.querySelectorAll('.coaching-option');
+    
+    if (!details) return;
+    
+    coachingOptions.forEach(option => {
+        const radio = option.querySelector('input[type="radio"]');
+        if (radio && radio.value === value) {
+            option.classList.add('active');
+        } else {
+            option.classList.remove('active');
+        }
+    });
+    
+    if (value === 'yes') {
+        details.style.display = 'block';
+    } else {
+        details.style.display = 'none';
+        const coachingName = document.getElementById('coachingName');
+        if (coachingName) coachingName.value = '';
+    }
+}

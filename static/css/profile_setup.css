@@ -12,7 +12,10 @@
     --error: #FF6B6B;
     --gradient: linear-gradient(135deg, #6C63FF 0%, #FF6584 100%);
     --radius: 16px;
+    --radius-sm: 12px;
+    --radius-xs: 8px;
     --shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+    --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.15);
     --transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -41,6 +44,9 @@ body {
     margin: 0 auto;
 }
 
+/* ============================================================
+   PROGRESS
+   ============================================================ */
 .progress-container {
     margin-bottom: 2.5rem;
     position: relative;
@@ -112,6 +118,9 @@ body {
     color: var(--white);
 }
 
+/* ============================================================
+   CARDS
+   ============================================================ */
 .card-container {
     position: relative;
     min-height: 500px;
@@ -165,6 +174,9 @@ body {
     border-top: 1px solid rgba(255, 255, 255, 0.05);
 }
 
+/* ============================================================
+   FORM ELEMENTS
+   ============================================================ */
 .form-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
@@ -232,6 +244,9 @@ body {
     color: var(--white);
 }
 
+/* ============================================================
+   IMAGE UPLOAD
+   ============================================================ */
 .image-upload-section {
     display: flex;
     flex-direction: column;
@@ -290,22 +305,8 @@ body {
     color: var(--gray);
 }
 
-.image-upload-controls {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.5rem;
-    width: 100%;
-    max-width: 200px;
-}
-
 .form-input-file {
     display: none;
-}
-
-.image-upload-controls .btn {
-    width: 100%;
-    justify-content: center;
 }
 
 .btn-small {
@@ -313,34 +314,798 @@ body {
     font-size: 0.85rem;
 }
 
-.file-hint {
-    font-size: 0.7rem;
+.clear-image-btn {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    background: rgba(255, 0, 0, 0.85);
+    border: none;
+    border-radius: 50%;
+    color: white;
+    width: 30px;
+    height: 30px;
+    cursor: pointer;
+    font-size: 0.9rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: var(--transition);
+    z-index: 10;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+}
+
+.clear-image-btn:hover {
+    background: rgba(255, 0, 0, 1);
+    transform: scale(1.1);
+}
+
+.clear-image-btn i {
+    pointer-events: none;
+}
+
+/* ============================================================
+   STUDY PREFERENCES
+   ============================================================ */
+.pref-card {
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: var(--radius-sm);
+    padding: 1.25rem;
+    margin-bottom: 1.25rem;
+    transition: var(--transition);
+}
+
+.pref-card:last-child {
+    margin-bottom: 0;
+}
+
+.pref-card:hover {
+    border-color: rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.pref-card-header {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.pref-card-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.1rem;
+    flex-shrink: 0;
+}
+
+.coaching-icon {
+    background: rgba(108, 99, 255, 0.15);
+    color: var(--primary-light);
+}
+
+.hours-icon {
+    background: rgba(76, 175, 80, 0.15);
+    color: #4CAF50;
+}
+
+.timing-icon {
+    background: rgba(255, 169, 77, 0.15);
+    color: #FFA94D;
+}
+
+.pref-card-header h3 {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--white);
+    margin: 0;
+}
+
+.pref-card-header p {
+    font-size: 0.75rem;
     color: var(--gray);
+    margin: 0;
+}
+
+.pref-card-body {
+    padding-left: 0.25rem;
+}
+
+/* Coaching Options */
+.coaching-options {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+.coaching-option {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.75rem 0.5rem;
+    background: rgba(255, 255, 255, 0.03);
+    border: 2px solid rgba(255, 255, 255, 0.06);
+    border-radius: var(--radius-xs);
+    cursor: pointer;
+    transition: var(--transition);
     text-align: center;
 }
 
-.coaching-radio-group {
-    display: flex;
-    gap: 2rem;
-    padding: 0.5rem 0;
+.coaching-option:hover {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.12);
+    transform: translateY(-2px);
 }
 
-.radio-label {
+.coaching-option.active {
+    border-color: var(--primary);
+    background: rgba(108, 99, 255, 0.08);
+}
+
+.coaching-option input[type="radio"] {
+    display: none;
+}
+
+.coaching-option-icon {
+    font-size: 1.5rem;
+}
+
+.coaching-option-text {
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--gray-light);
+}
+
+.coaching-option.active .coaching-option-text {
+    color: var(--white);
+}
+
+/* Coaching Fields */
+.coaching-fields-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+}
+
+.schedule-upload {
+    margin-top: 0.75rem;
+}
+
+.schedule-upload label {
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--gray-light);
+    display: block;
+    margin-bottom: 0.4rem;
+}
+
+.schedule-upload label i {
+    color: var(--primary-light);
+    margin-right: 0.4rem;
+}
+
+.schedule-upload-area {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.schedule-preview {
+    width: 120px;
+    height: 80px;
+    border: 2px dashed rgba(255, 255, 255, 0.1);
+    border-radius: var(--radius-xs);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.02);
+    flex-shrink: 0;
+}
+
+.schedule-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.schedule-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: var(--gray);
+    font-size: 0.6rem;
+}
+
+.schedule-placeholder i {
+    font-size: 1.5rem;
+    margin-bottom: 0.2rem;
+    color: var(--gray);
+}
+
+.schedule-upload-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}
+
+.clear-schedule-btn {
+    background: rgba(255, 0, 0, 0.8);
+    border: none;
+    border-radius: 50%;
+    color: white;
+    width: 28px;
+    height: 28px;
+    cursor: pointer;
+    font-size: 0.7rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: var(--transition);
+}
+
+.clear-schedule-btn:hover {
+    background: rgba(255, 0, 0, 1);
+    transform: scale(1.1);
+}
+
+/* Hours Input */
+.hours-container {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.hours-block {
+    flex: 1;
+    min-width: 160px;
+}
+
+.hours-block-label {
+    margin-bottom: 0.3rem;
+}
+
+.hours-day {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--white);
+}
+
+.hours-day-sub {
+    font-size: 0.6rem;
+    color: var(--gray);
+    margin-left: 0.3rem;
+}
+
+.hours-control {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.hours-input {
+    width: 70px;
+    text-align: center;
+    padding: 0.4rem 0.2rem;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.hours-input::-webkit-inner-spin-button,
+.hours-input::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.hours-input[type="number"] {
+    -moz-appearance: textfield;
+}
+
+.hours-btn {
+    width: 32px;
+    height: 32px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 50%;
+    color: var(--gray-light);
+    cursor: pointer;
+    transition: var(--transition);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.8rem;
+}
+
+.hours-btn:hover {
+    background: rgba(108, 99, 255, 0.15);
+    border-color: var(--primary);
+    color: var(--white);
+    transform: scale(1.05);
+}
+
+.hours-btn:active {
+    transform: scale(0.95);
+}
+
+.hours-unit {
+    font-size: 0.7rem;
+    color: var(--gray);
+    font-weight: 500;
+    margin-left: 0.1rem;
+}
+
+.hours-divider {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--gray);
+    font-size: 0.7rem;
+    font-weight: 500;
+    padding: 0 0.2rem;
+}
+
+/* Same Target Toggle */
+.same-target-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.6rem 0.75rem;
+    background: rgba(255, 255, 255, 0.02);
+    border-radius: var(--radius-xs);
+    border: 1px solid rgba(255, 255, 255, 0.04);
+    margin-top: 0.75rem;
+}
+
+.toggle-switch {
+    position: relative;
+    width: 40px;
+    height: 22px;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+.toggle-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.toggle-slider {
+    position: absolute;
+    inset: 0;
+    background: rgba(255, 255, 255, 0.15);
+    border-radius: 22px;
+    transition: var(--transition);
+}
+
+.toggle-slider::before {
+    content: '';
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    left: 3px;
+    bottom: 3px;
+    background: var(--white);
+    border-radius: 50%;
+    transition: var(--transition);
+}
+
+.toggle-switch input:checked + .toggle-slider {
+    background: var(--primary);
+}
+
+.toggle-switch input:checked + .toggle-slider::before {
+    transform: translateX(18px);
+}
+
+.toggle-text {
+    flex: 1;
+}
+
+.toggle-title {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--white);
+}
+
+.toggle-sub {
+    display: block;
+    font-size: 0.65rem;
+    color: var(--gray);
+}
+
+/* Study Hint */
+.study-hint {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    font-size: 1rem;
+    padding: 0.5rem 0.75rem;
+    background: rgba(108, 99, 255, 0.05);
+    border-radius: var(--radius-xs);
+    border-left: 3px solid var(--primary);
+    margin-top: 0.75rem;
+}
+
+.study-hint i {
+    color: var(--primary-light);
+    font-size: 0.85rem;
+}
+
+.study-hint span {
+    font-size: 0.7rem;
+    color: var(--gray);
+    font-style: italic;
+}
+
+/* Timing Options */
+.timing-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.5rem;
+}
+
+.timing-option {
+    cursor: pointer;
+    display: block;
+}
+
+.timing-option input[type="checkbox"] {
+    display: none;
+}
+
+.timing-option-card {
+    padding: 0.6rem 0.4rem;
+    background: rgba(255, 255, 255, 0.03);
+    border: 2px solid rgba(255, 255, 255, 0.06);
+    border-radius: var(--radius-xs);
+    text-align: center;
+    transition: var(--transition);
+}
+
+.timing-option-card:hover {
+    background: rgba(255, 255, 255, 0.06);
+    transform: translateY(-2px);
+}
+
+.timing-option input:checked + .timing-option-card {
+    border-color: var(--primary);
+    background: rgba(108, 99, 255, 0.08);
+    box-shadow: 0 4px 16px rgba(108, 99, 255, 0.1);
+}
+
+.timing-option-icon {
+    display: block;
+    font-size: 1.3rem;
+    margin-bottom: 0.2rem;
+}
+
+.timing-option-label {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--white);
+}
+
+.timing-option-range {
+    display: block;
+    font-size: 0.55rem;
+    color: var(--gray);
+    margin-top: 0.1rem;
+}
+
+/* Style Detection */
+.style-detection {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    background: rgba(255, 255, 255, 0.02);
+    border-radius: var(--radius-xs);
+    border: 1px solid rgba(255, 255, 255, 0.04);
+    flex-wrap: wrap;
+}
+
+.style-label {
+    font-size: 0.7rem;
+    color: var(--gray);
+    font-weight: 500;
+}
+
+.style-value {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--white);
+}
+
+.style-info {
+    font-size: 0.6rem;
+    color: var(--gray);
+    margin-left: auto;
+}
+
+/* ============================================================
+   BATCH TIMING MODAL
+   ============================================================ */
+.timing-modal-box {
+    max-width: 750px;
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: 1.5rem 2rem;
+}
+
+.modal-header {
+    text-align: center;
+    margin-bottom: 1.5rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--border-soft);
+}
+
+.modal-header h2 {
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: var(--white);
+}
+
+.modal-header h2 i {
+    color: var(--primary-light);
+    margin-right: 0.5rem;
+}
+
+.modal-header p {
+    font-size: 0.85rem;
+    color: var(--gray);
+    margin-top: 0.2rem;
+}
+
+.timing-modal-body {
+    margin-bottom: 1rem;
+}
+
+/* Batch Type Display */
+.batch-type-display {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    background: rgba(108, 99, 255, 0.08);
+    border-radius: var(--radius-xs);
+    border: 1px solid rgba(108, 99, 255, 0.15);
+    margin-bottom: 1rem;
+}
+
+.batch-type-label {
+    font-size: 0.75rem;
+    color: var(--gray);
+    font-weight: 500;
+}
+
+.batch-type-value {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--white);
+}
+
+/* Day Tabs */
+.day-tabs {
+    display: flex;
+    gap: 0.3rem;
+    margin-bottom: 1rem;
+    flex-wrap: wrap;
+}
+
+.day-tab {
+    padding: 0.4rem 0.8rem;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-xs);
+    color: var(--gray);
+    font-size: 0.7rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.day-tab:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--white);
+}
+
+.day-tab.active {
+    background: rgba(108, 99, 255, 0.15);
+    border-color: var(--primary);
+    color: var(--white);
+}
+
+/* Time Slots Container */
+.time-slots-container {
+    background: rgba(255, 255, 255, 0.02);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-soft);
+    padding: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.time-slots-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+    gap: 0.3rem;
+}
+
+.time-slot {
+    padding: 0.3rem 0.4rem;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-xs);
+    text-align: center;
+    font-size: 0.65rem;
     color: var(--gray-light);
     cursor: pointer;
+    transition: var(--transition);
+    user-select: none;
 }
 
-.radio-label input[type="radio"] {
-    width: 18px;
-    height: 18px;
-    accent-color: var(--primary);
+.time-slot:hover {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: var(--border-medium);
+}
+
+.time-slot.selected {
+    background: rgba(108, 99, 255, 0.15);
+    border-color: var(--primary);
+    color: var(--white);
+}
+
+/* Custom Time Section */
+.custom-time-section {
+    background: rgba(255, 255, 255, 0.02);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-soft);
+    padding: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.custom-time-section h4 {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--gray-light);
+    margin-bottom: 0.5rem;
+}
+
+.custom-time-section h4 i {
+    color: var(--primary-light);
+    margin-right: 0.3rem;
+}
+
+.custom-time-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.custom-time-select {
+    width: 100px;
+    padding: 0.4rem 0.5rem;
+    font-size: 0.75rem;
+}
+
+.custom-time-separator {
+    color: var(--gray);
+    font-size: 0.7rem;
+}
+
+/* Selected Timings Summary */
+.selected-timings-summary {
+    background: rgba(255, 255, 255, 0.02);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-soft);
+    padding: 0.75rem;
+}
+
+.selected-timings-summary h4 {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--gray-light);
+    margin-bottom: 0.4rem;
+}
+
+.selected-timings-summary h4 i {
+    color: var(--success);
+    margin-right: 0.3rem;
+}
+
+.selected-timings-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+}
+
+.selected-timing-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.2rem 0.6rem;
+    background: rgba(108, 99, 255, 0.12);
+    border: 1px solid rgba(108, 99, 255, 0.2);
+    border-radius: 50px;
+    font-size: 0.65rem;
+    color: var(--white);
+}
+
+.selected-timing-tag .remove-timing {
     cursor: pointer;
+    color: var(--gray);
+    font-size: 0.6rem;
+    transition: var(--transition);
 }
 
+.selected-timing-tag .remove-timing:hover {
+    color: var(--error);
+}
+
+.selected-timing-tag .day-label {
+    color: var(--primary-light);
+    font-weight: 600;
+    margin-right: 0.2rem;
+}
+
+.no-timings-text {
+    color: var(--gray);
+    font-size: 0.75rem;
+    font-style: italic;
+}
+
+/* Timings Summary Display */
+.timings-summary {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0.6rem;
+    background: rgba(76, 175, 80, 0.05);
+    border-radius: var(--radius-xs);
+    border: 1px solid rgba(76, 175, 80, 0.1);
+}
+
+.timings-summary-label {
+    font-size: 0.7rem;
+    color: var(--gray);
+}
+
+.timings-summary-label i {
+    color: var(--success);
+}
+
+.timings-summary-value {
+    font-size: 0.75rem;
+    color: var(--white);
+    font-weight: 500;
+    word-break: break-all;
+}
+
+/* Modal Footer */
+.modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border-soft);
+    margin-top: 0.5rem;
+}
+
+/* ============================================================
+   COMPLETION
+   ============================================================ */
 .completion-content {
     text-align: center;
     padding: 1rem 0;
@@ -399,6 +1164,9 @@ body {
     font-size: 1.1rem;
 }
 
+/* ============================================================
+   BUTTONS
+   ============================================================ */
 .btn {
     display: inline-flex;
     align-items: center;
@@ -438,6 +1206,9 @@ body {
     margin-left: auto;
 }
 
+/* ============================================================
+   ERROR MESSAGE
+   ============================================================ */
 .error-message {
     background: rgba(255, 107, 107, 0.1);
     border: 1px solid rgba(255, 107, 107, 0.2);
@@ -450,6 +1221,16 @@ body {
     gap: 0.5rem;
     animation: fadeIn 0.3s ease;
 }
+
+.optional-text {
+    font-size: 0.65rem;
+    color: var(--gray);
+    font-weight: 400;
+}
+
+/* ============================================================
+   ANIMATIONS
+   ============================================================ */
 @keyframes fadeIn {
     from {
         opacity: 0;
@@ -469,34 +1250,10 @@ body {
         transform: translateY(-10px);
     }
 }
-.clear-image-btn {
-    position: absolute;
-    top: 5px;
-    right: 5px;
-    background: rgba(255, 0, 0, 0.85);
-    border: none;
-    border-radius: 50%;
-    color: white;
-    width: 30px;
-    height: 30px;
-    cursor: pointer;
-    font-size: 0.9rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: var(--transition);
-    z-index: 10;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
-}
 
-.clear-image-btn:hover {
-    background: rgba(255, 0, 0, 1);
-    transform: scale(1.1);
-}
-
-.clear-image-btn i {
-    pointer-events: none;
-}
+/* ============================================================
+   RESPONSIVE
+   ============================================================ */
 @media (max-width: 768px) {
     body {
         padding: 1rem;
@@ -540,13 +1297,100 @@ body {
         font-size: 0.7rem;
     }
     
-    .coaching-radio-group {
-        gap: 1rem;
-    }
-    
     .image-preview {
         width: 100px;
         height: 100px;
+    }
+    
+    .coaching-options {
+        grid-template-columns: 1fr 1fr;
+    }
+    
+    .coaching-fields-grid {
+        grid-template-columns: 1fr;
+    }
+    
+    .hours-container {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    
+    .hours-divider {
+        padding: 0.2rem 0;
+    }
+    
+    .hours-block {
+        min-width: unset;
+    }
+    
+    .timing-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+    
+    .schedule-upload-area {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    
+    .schedule-preview {
+        width: 100%;
+        height: 100px;
+    }
+    
+    .schedule-upload-actions {
+        justify-content: center;
+    }
+    
+    .style-detection {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.3rem;
+    }
+    
+    .style-info {
+        margin-left: 0;
+    }
+    
+    .timing-modal-box {
+        padding: 1rem 1.2rem;
+        max-width: 95%;
+    }
+    
+    .time-slots-grid {
+        grid-template-columns: repeat(auto-fill, minmax(65px, 1fr));
+    }
+    
+    .time-slot {
+        font-size: 0.55rem;
+        padding: 0.2rem 0.3rem;
+    }
+    
+    .day-tab {
+        font-size: 0.6rem;
+        padding: 0.3rem 0.5rem;
+    }
+    
+    .custom-time-controls {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    
+    .custom-time-select {
+        width: 100%;
+    }
+    
+    .selected-timings-list {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+    
+    .modal-footer {
+        flex-direction: column;
+    }
+    
+    .modal-footer .btn {
+        width: 100%;
+        justify-content: center;
     }
 }
 
@@ -574,95 +1418,33 @@ body {
         padding: 0.6rem 1rem;
     }
     
-    .image-upload-controls {
-        max-width: 100%;
+    .pref-card {
+        padding: 0.75rem;
+    }
+    
+    .pref-card-header h3 {
+        font-size: 0.85rem;
+    }
+    
+    .coaching-options {
+        grid-template-columns: 1fr 1fr;
+    }
+    
+    .timing-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+    
+    .hours-control {
+        justify-content: center;
     }
 }
-.image-upload-wrapper {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.75rem;
-}
 
-.schedule-preview-container {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.schedule-preview {
-    width: 200px;
-    height: 120px;
-    border: 2px dashed rgba(255, 255, 255, 0.1);
-    border-radius: var(--radius-sm);
-    overflow: hidden;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(255, 255, 255, 0.03);
-    transition: var(--transition);
-}
-
-.schedule-preview:hover {
-    border-color: rgba(108, 99, 255, 0.2);
-}
-
-.schedule-preview img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-
-.schedule-placeholder {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    color: var(--gray);
-    font-size: 0.8rem;
-}
-
-.schedule-placeholder i {
-    font-size: 2rem;
-    margin-bottom: 0.25rem;
-    color: var(--gray);
-}
-
-.clear-schedule-btn {
-    position: absolute;
-    top: 5px;
-    right: 5px;
-    background: rgba(255, 0, 0, 0.8);
-    border: none;
-    border-radius: 50%;
-    color: white;
-    width: 28px;
-    height: 28px;
-    cursor: pointer;
-    font-size: 0.8rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: var(--transition);
-    z-index: 10;
-}
-
-.clear-schedule-btn:hover {
-    background: rgba(255, 0, 0, 1);
-    transform: scale(1.1);
-}
-
-.optional-text {
-    font-size: 0.7rem;
-    color: var(--gray);
-    font-weight: 400;
-}
-
-.form-hint {
-    font-size: 0.7rem;
-    color: var(--gray);
-    margin-top: 0.25rem;
+@media (max-width: 400px) {
+    .coaching-options {
+        grid-template-columns: 1fr;
+    }
+    
+    .timing-grid {
+        grid-template-columns: 1fr;
+    }
 }

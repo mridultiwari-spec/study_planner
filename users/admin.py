@@ -5,21 +5,25 @@ from django.utils.html import format_html
 from .models import (
     CustomUser, UserProfile, Subject, Chapter, UserChapterProgress,
     ChapterSubTopic, UserSubTopicProgress, DailyHistory,
-    Plan, Task, Backlog, MoodChoices, PlanStatusChoices,
-    TaskStatusChoices, BacklogPriorityChoices, BacklogStatusChoices
+    Plan, Task, Backlog, WeeklyLeaderboardCache,
+    MoodChoices, PlanStatusChoices, TaskStatusChoices,
+    BacklogPriorityChoices, BacklogStatusChoices
 )
+
 
 @admin.register(CustomUser)
 class CustomUserAdmin(UserAdmin):
     """
-    Custom User Admin Configuration
+    Custom User Admin Configuration - All fields visible
     """
     list_display = (
         'email',
         'first_name',
         'last_name',
+        'phone',
         'is_active',
         'is_staff',
+        'is_superuser',
         'is_email_verified',
         'date_joined',
         'last_login'
@@ -64,7 +68,9 @@ class CustomUserAdmin(UserAdmin):
         (_('Important Dates'), {
             'fields': (
                 'last_login',
-                'date_joined'
+                'date_joined',
+                'created_at',
+                'updated_at'
             )
         }),
     )
@@ -90,23 +96,39 @@ class CustomUserAdmin(UserAdmin):
     
     readonly_fields = (
         'date_joined',
-        'last_login'
+        'last_login',
+        'created_at',
+        'updated_at'
     )
+
 
 @admin.register(UserProfile)
 class UserProfileAdmin(admin.ModelAdmin):
     """
-    User Profile Admin Configuration
+    User Profile Admin Configuration - ALL fields visible
     """
     list_display = (
         'id',
         'user',
         'full_name',
         'contact_no',
-        'target_examination',
         'academic_status',
+        'target_examination',
+        'expected_exam_date',
         'study_hours',
+        'weekday_study_hours',
+        'weekend_study_hours',
+        'same_target_everyday',
+        'preferred_morning',
+        'preferred_midday',
+        'preferred_evening',
+        'preferred_night',
         'has_coaching',
+        'coaching_name',
+        'coaching_batch',
+        'current_streak',
+        'longest_streak',
+        'last_study_date',
         'has_profile_image',
         'created_at'
     )
@@ -115,6 +137,11 @@ class UserProfileAdmin(admin.ModelAdmin):
         'academic_status',
         'target_examination',
         'has_coaching',
+        'same_target_everyday',
+        'preferred_morning',
+        'preferred_midday',
+        'preferred_evening',
+        'preferred_night',
         'created_at',
         'updated_at'
     )
@@ -130,7 +157,8 @@ class UserProfileAdmin(admin.ModelAdmin):
     
     readonly_fields = (
         'created_at',
-        'updated_at'
+        'updated_at',
+        'streak_updated_at'
     )
     
     fieldsets = (
@@ -147,9 +175,9 @@ class UserProfileAdmin(admin.ModelAdmin):
         }),
         (_('Academic Details'), {
             'fields': (
-                'target_examination',
                 'academic_status',
                 'years_dropped',
+                'target_examination',
                 'expected_exam_date'
             )
         }),
@@ -164,6 +192,21 @@ class UserProfileAdmin(admin.ModelAdmin):
         (_('Study Preferences'), {
             'fields': (
                 'study_hours',
+                'weekday_study_hours',
+                'weekend_study_hours',
+                'same_target_everyday',
+                'preferred_morning',
+                'preferred_midday',
+                'preferred_evening',
+                'preferred_night'
+            )
+        }),
+        (_('Streak Information'), {
+            'fields': (
+                'current_streak',
+                'longest_streak',
+                'last_study_date',
+                'streak_updated_at'
             )
         }),
         (_('Timestamps'), {
@@ -189,24 +232,52 @@ class UserProfileAdmin(admin.ModelAdmin):
 @admin.register(Subject)
 class SubjectAdmin(admin.ModelAdmin):
     """
-    Subject Admin Configuration
+    Subject Admin Configuration - ALL fields visible
     """
-    list_display = ['id', 'name', 'exam_type', 'icon', 'display_order', 'created_at']
-    list_filter = ['exam_type']
-    search_fields = ['name']
-    ordering = ['display_order']
-    readonly_fields = ['created_at', 'updated_at']
+    list_display = (
+        'id',
+        'name',
+        'exam_type',
+        'icon',
+        'display_order',
+        'created_at',
+        'updated_at'
+    )
+    list_filter = ('exam_type',)
+    search_fields = ('name',)
+    ordering = ('display_order',)
+    readonly_fields = ('created_at', 'updated_at')
+    
+    fieldsets = (
+        ('Subject Information', {
+            'fields': ('name', 'exam_type', 'icon', 'display_order')
+        }),
+        ('Timestamps', {
+            'fields': ('created_at', 'updated_at'),
+            'classes': ('collapse',)
+        }),
+    )
+
 
 @admin.register(Chapter)
 class ChapterAdmin(admin.ModelAdmin):
     """
-    Chapter Admin Configuration
+    Chapter Admin Configuration - ALL fields visible
     """
-    list_display = ['id', 'name', 'subject', 'difficulty', 'weightage_percent', 'display_order', 'created_at']
-    list_filter = ['subject', 'difficulty']
-    search_fields = ['name', 'subject__name']
-    ordering = ['subject__display_order', 'display_order']
-    readonly_fields = ['created_at', 'updated_at']
+    list_display = (
+        'id',
+        'name',
+        'subject',
+        'difficulty',
+        'weightage_percent',
+        'display_order',
+        'created_at',
+        'updated_at'
+    )
+    list_filter = ('subject', 'difficulty')
+    search_fields = ('name', 'subject__name')
+    ordering = ('subject__display_order', 'display_order')
+    readonly_fields = ('created_at', 'updated_at')
     
     fieldsets = (
         ('Chapter Information', {
@@ -221,17 +292,28 @@ class ChapterAdmin(admin.ModelAdmin):
         }),
     )
 
+
 @admin.register(ChapterSubTopic)
 class ChapterSubTopicAdmin(admin.ModelAdmin):
     """
-    Chapter Sub-Topic Admin Configuration
+    Chapter Sub-Topic Admin Configuration - ALL fields visible
     """
-    list_display = ['id', 'name', 'chapter', 'order', 'difficulty', 'estimated_hours', 'created_at']
-    list_filter = ['chapter__subject', 'difficulty', 'chapter']
-    search_fields = ['name', 'chapter__name', 'chapter__subject__name']
-    ordering = ['chapter', 'order']
-    readonly_fields = ['created_at', 'updated_at']
-    filter_horizontal = ['prerequisites']
+    list_display = (
+        'id',
+        'name',
+        'chapter',
+        'order',
+        'difficulty',
+        'estimated_hours',
+        'prerequisite_count',
+        'created_at',
+        'updated_at'
+    )
+    list_filter = ('chapter__subject', 'difficulty', 'chapter')
+    search_fields = ('name', 'chapter__name', 'chapter__subject__name')
+    ordering = ('chapter', 'order')
+    readonly_fields = ('created_at', 'updated_at')
+    filter_horizontal = ('prerequisites',)
     
     fieldsets = (
         ('Sub-Topic Information', {
@@ -242,25 +324,38 @@ class ChapterSubTopicAdmin(admin.ModelAdmin):
         }),
         ('Prerequisites', {
             'fields': ('prerequisites',),
-            'classes': ('collapse',)
         }),
         ('Timestamps', {
             'fields': ('created_at', 'updated_at'),
             'classes': ('collapse',)
         }),
     )
+    
+    def prerequisite_count(self, obj):
+        """Count prerequisites"""
+        return obj.prerequisites.count()
+    prerequisite_count.short_description = 'Prerequisites'
+
 
 @admin.register(UserChapterProgress)
 class UserChapterProgressAdmin(admin.ModelAdmin):
     """
-    User Chapter Progress Admin Configuration
+    User Chapter Progress Admin Configuration - ALL fields visible
     """
-    list_display = ['id', 'user', 'chapter', 'status', 'completed_at', 'updated_at']
-    list_filter = ['status', 'chapter__subject']
-    search_fields = ['user__email', 'chapter__name']
-    ordering = ['-updated_at']
-    raw_id_fields = ['user', 'chapter']
-    readonly_fields = ['created_at', 'updated_at', 'completed_at']
+    list_display = (
+        'id',
+        'user',
+        'chapter',
+        'status',
+        'completed_at',
+        'created_at',
+        'updated_at'
+    )
+    list_filter = ('status', 'chapter__subject')
+    search_fields = ('user__email', 'chapter__name')
+    ordering = ('-updated_at',)
+    raw_id_fields = ('user', 'chapter')
+    readonly_fields = ('created_at', 'updated_at', 'completed_at')
     
     fieldsets = (
         ('User & Chapter', {
@@ -275,17 +370,26 @@ class UserChapterProgressAdmin(admin.ModelAdmin):
         }),
     )
 
+
 @admin.register(UserSubTopicProgress)
 class UserSubTopicProgressAdmin(admin.ModelAdmin):
     """
-    User Sub-Topic Progress Admin Configuration
+    User Sub-Topic Progress Admin Configuration - ALL fields visible
     """
-    list_display = ['id', 'user', 'sub_topic', 'status', 'completed_at', 'last_studied_at']
-    list_filter = ['status', 'sub_topic__chapter__subject']
-    search_fields = ['user__email', 'sub_topic__name', 'sub_topic__chapter__name']
-    ordering = ['-last_studied_at']
-    raw_id_fields = ['user', 'sub_topic']
-    readonly_fields = ['completed_at', 'last_studied_at']
+    list_display = (
+        'id',
+        'user',
+        'sub_topic',
+        'status',
+        'completed_at',
+        'last_studied_at',
+        'notes_preview'
+    )
+    list_filter = ('status', 'sub_topic__chapter__subject')
+    search_fields = ('user__email', 'sub_topic__name', 'sub_topic__chapter__name')
+    ordering = ('-last_studied_at',)
+    raw_id_fields = ('user', 'sub_topic')
+    readonly_fields = ('completed_at', 'last_studied_at')
     
     fieldsets = (
         ('User & Sub-Topic', {
@@ -299,18 +403,34 @@ class UserSubTopicProgressAdmin(admin.ModelAdmin):
             'classes': ('collapse',)
         }),
     )
+    
+    def notes_preview(self, obj):
+        """Preview notes"""
+        return obj.notes[:50] + '...' if obj.notes and len(obj.notes) > 50 else obj.notes
+    notes_preview.short_description = 'Notes Preview'
+
 
 @admin.register(DailyHistory)
 class DailyHistoryAdmin(admin.ModelAdmin):
     """
-    Daily History Admin Configuration
+    Daily History Admin Configuration - ALL fields visible
     """
-    list_display = ['id', 'user', 'entry_date', 'mood', 'total_tasks', 'completed_tasks', 
-                    'completion_percentage', 'total_hours', 'created_at']
-    list_filter = ['entry_date', 'mood']
-    search_fields = ['user__user__email', 'user__first_name', 'user__last_name']
-    ordering = ['-entry_date']
-    readonly_fields = ['created_at', 'updated_at', 'data']
+    list_display = (
+        'id',
+        'user',
+        'entry_date',
+        'mood',
+        'total_tasks',
+        'completed_tasks',
+        'completion_percentage',
+        'total_hours',
+        'created_at',
+        'updated_at'
+    )
+    list_filter = ('entry_date', 'mood')
+    search_fields = ('user__user__email', 'user__first_name', 'user__last_name')
+    ordering = ('-entry_date',)
+    readonly_fields = ('created_at', 'updated_at', 'data')
     
     fieldsets = (
         ('User & Date', {
@@ -329,35 +449,82 @@ class DailyHistoryAdmin(admin.ModelAdmin):
         }),
     )
 
+
 @admin.register(Plan)
 class PlanAdmin(admin.ModelAdmin):
     """
-    Plan Admin Configuration
+    Plan Admin Configuration - ALL fields visible
     """
-    list_display = [
-        'id', 'user', 'plan_date', 'mood_at_creation', 'energy_level',
-        'total_study_hours', 'completion_percentage_display', 'status',
-        'regeneration_count', 'ai_generated'
-    ]
-    list_filter = [
-        'status', 'mood_at_creation', 'energy_level', 'plan_date',
-        'ai_generated', 'mood_updated'
-    ]
-    search_fields = [
-        'user__user__email', 'user__first_name', 'user__last_name',
-        'name', 'mood_at_creation'
-    ]
-    readonly_fields = [
-        'created_at', 'updated_at', 'completed_study_hours',
-        'remaining_study_hours'
-    ]
+    list_display = (
+        'id',
+        'user',
+        'plan_date',
+        'plan_type',
+        'mood_at_creation',
+        'energy_level',
+        'mood_updated',
+        'name',
+        'total_study_hours',
+        'completed_study_hours',
+        'remaining_study_hours',
+        'completion_percentage_display',
+        'status',
+        'regeneration_count',
+        'ai_generated',
+        'generation_status',
+        'notified',
+        'created_at'
+    )
+    
+    list_filter = (
+        'status',
+        'mood_at_creation',
+        'energy_level',
+        'plan_date',
+        'ai_generated',
+        'mood_updated',
+        'plan_type',
+        'generation_status'
+    )
+    
+    search_fields = (
+        'user__user__email',
+        'user__first_name',
+        'user__last_name',
+        'name',
+        'mood_at_creation',
+        'non_study_reason',
+        'mock_test_subject',
+        'custom_title'
+    )
+    
+    readonly_fields = (
+        'created_at',
+        'updated_at',
+        'generation_started_at',
+        'generation_completed_at'
+    )
+    
     fieldsets = (
-        ('User Information', {
+        ('User & Date', {
             'fields': ('user', 'plan_date')
         }),
-        ('Mood Data', {
-            'fields': ('mood_at_creation', 'energy_level', 'mood_updated'),
+        ('Plan Type', {
+            'fields': ('plan_type',)
+        }),
+        ('Plan Type Specific Details', {
+            'fields': (
+                'non_study_reason',
+                'mock_test_subject',
+                'mock_test_duration',
+                'mock_test_score',
+                'custom_title',
+                'custom_description'
+            ),
             'classes': ('collapse',)
+        }),
+        ('Mood Data', {
+            'fields': ('mood_at_creation', 'energy_level', 'mood_updated')
         }),
         ('Plan Data', {
             'fields': ('name', 'status', 'total_study_hours', 
@@ -369,6 +536,16 @@ class PlanAdmin(admin.ModelAdmin):
         }),
         ('AI Data', {
             'fields': ('ai_generated', 'ai_prompt_used', 'ai_response'),
+            'classes': ('collapse',)
+        }),
+        ('Generation Status', {
+            'fields': (
+                'generation_status',
+                'generation_started_at',
+                'generation_completed_at',
+                'generation_error',
+                'notified'
+            ),
             'classes': ('collapse',)
         }),
         ('Timestamps', {
@@ -388,23 +565,52 @@ class PlanAdmin(admin.ModelAdmin):
         )
     completion_percentage_display.short_description = 'Completion'
 
+
 @admin.register(Task)
 class TaskAdmin(admin.ModelAdmin):
     """
-    Task Admin Configuration
+    Task Admin Configuration - ALL fields visible
     """
-    list_display = [
-        'id', 'title', 'plan', 'subject', 'chapter', 'estimated_hours',
-        'status', 'due_date', 'is_completed'
-    ]
-    list_filter = [
-        'status', 'subject', 'is_completed', 'ai_generated',
-        'is_from_original_plan', 'plan__plan_date'
-    ]
-    search_fields = [
-        'title', 'description', 'subject', 'chapter'
-    ]
-    readonly_fields = ['created_at', 'updated_at']
+    list_display = (
+        'id',
+        'title',
+        'plan',
+        'user',
+        'subject',
+        'chapter',
+        'sub_topic_ids_preview',
+        'estimated_hours',
+        'actual_hours',
+        'status',
+        'due_date',
+        'completed_date',
+        'is_completed',
+        'order',
+        'is_from_original_plan',
+        'is_preserved',
+        'ai_generated',
+        'created_at'
+    )
+    
+    list_filter = (
+        'status',
+        'subject',
+        'is_completed',
+        'ai_generated',
+        'is_from_original_plan',
+        'is_preserved',
+        'plan__plan_date'
+    )
+    
+    search_fields = (
+        'title',
+        'description',
+        'subject',
+        'chapter'
+    )
+    
+    readonly_fields = ('created_at', 'updated_at')
+    
     fieldsets = (
         ('Plan & User', {
             'fields': ('plan', 'user')
@@ -432,23 +638,56 @@ class TaskAdmin(admin.ModelAdmin):
             'classes': ('collapse',)
         })
     )
+    
+    def sub_topic_ids_preview(self, obj):
+        """Preview sub-topic IDs"""
+        if obj.sub_topic_ids:
+            return ', '.join(str(id) for id in obj.sub_topic_ids[:5])
+        return '-'
+    sub_topic_ids_preview.short_description = 'Sub-Topics'
+
 
 @admin.register(Backlog)
 class BacklogAdmin(admin.ModelAdmin):
     """
-    Backlog Admin Configuration
+    Backlog Admin Configuration - ALL fields visible
     """
-    list_display = [
-        'id', 'title', 'user', 'subject', 'priority',
-        'status', 'target_date', 'estimated_hours', 'created_date'
-    ]
-    list_filter = [
-        'priority', 'status', 'subject', 'created_date'
-    ]
-    search_fields = [
-        'title', 'description', 'subject', 'chapter', 'reason'
-    ]
-    readonly_fields = ['created_at', 'updated_at', 'created_date']
+    list_display = (
+        'id',
+        'title',
+        'user',
+        'task',
+        'plan',
+        'subject',
+        'chapter',
+        'priority',
+        'status',
+        'estimated_hours',
+        'actual_hours',
+        'created_date',
+        'target_date',
+        'resolved_date',
+        'reason_preview',
+        'created_at'
+    )
+    
+    list_filter = (
+        'priority',
+        'status',
+        'subject',
+        'created_date'
+    )
+    
+    search_fields = (
+        'title',
+        'description',
+        'subject',
+        'chapter',
+        'reason'
+    )
+    
+    readonly_fields = ('created_at', 'updated_at', 'created_date')
+    
     fieldsets = (
         ('User & References', {
             'fields': ('user', 'task', 'plan')
@@ -467,14 +706,94 @@ class BacklogAdmin(admin.ModelAdmin):
         }),
         ('Additional', {
             'fields': ('reason', 'ai_suggestions'),
-            'classes': ('collapse',)
         }),
         ('Timestamps', {
             'fields': ('created_at', 'updated_at'),
             'classes': ('collapse',)
         })
     )
+    
+    def reason_preview(self, obj):
+        """Preview reason"""
+        return obj.reason[:50] + '...' if obj.reason and len(obj.reason) > 50 else obj.reason
+    reason_preview.short_description = 'Reason Preview'
 
+
+@admin.register(WeeklyLeaderboardCache)
+class WeeklyLeaderboardCacheAdmin(admin.ModelAdmin):
+    """
+    Weekly Leaderboard Cache Admin Configuration - ALL fields visible
+    """
+    list_display = (
+        'id',
+        'user',
+        'week_start',
+        'week_end',
+        'avg_completion',
+        'weekly_streak',
+        'total_tasks',
+        'total_hours',
+        'consistency',
+        'perfect_days',
+        'raw_score',
+        'normalized_score',
+        'final_score',
+        'rank',
+        'is_active',
+        'calculated_at',
+        'last_updated'
+    )
+    
+    list_filter = (
+        'week_start',
+        'is_active',
+        'calculated_at'
+    )
+    
+    search_fields = (
+        'user__user__email',
+        'user__first_name',
+        'user__last_name'
+    )
+    
+    readonly_fields = (
+        'calculated_at',
+        'last_updated'
+    )
+    
+    fieldsets = (
+        ('User & Week', {
+            'fields': ('user', 'week_start', 'week_end')
+        }),
+        ('Metrics', {
+            'fields': (
+                'avg_completion',
+                'weekly_streak',
+                'total_tasks',
+                'total_hours',
+                'consistency',
+                'perfect_days'
+            )
+        }),
+        ('Scores', {
+            'fields': (
+                'raw_score',
+                'normalized_score',
+                'final_score',
+                'rank'
+            )
+        }),
+        ('Status', {
+            'fields': ('is_active',)
+        }),
+        ('Timestamps', {
+            'fields': ('calculated_at', 'last_updated'),
+            'classes': ('collapse',)
+        })
+    )
+
+
+# Customize admin site headers
 admin.site.site_header = 'MyApp Administration'
 admin.site.site_title = 'MyApp Admin Portal'
 admin.site.index_title = 'Welcome to MyApp Admin Portal'
