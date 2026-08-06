@@ -43,4 +43,7 @@ urlpatterns = [
     path('api/streak/', views.streak_api, name='streak_api'),
     path('api/leaderboard/update/', views.update_leaderboard_manual, name='update_leaderboard_manual'),
     path('api/plan-generation-status/', views.plan_generation_status_api, name='plan_generation_status_api'),
+
+    path('api/revision/check-extra/', views.check_extra_revision_api, name='check_extra_revision'),
+    path('api/revision/add-extra/', views.add_extra_revision_api, name='add_extra_revision'),
 ]

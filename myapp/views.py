@@ -13,7 +13,14 @@ from datetime import date, timedelta, datetime
 from users.models import (
     UserProfile, Plan, Task, Backlog, 
     BacklogPriorityChoices, BacklogStatusChoices,
-    TaskStatusChoices, PlanStatusChoices
+    TaskStatusChoices, PlanStatusChoices, ChapterRevision,
+    RevisionStatusChoices, _find_next_available_revision_slot,
+    _get_next_upcoming_revision,
+)
+from users.views import (
+    create_or_update_daily_history,
+    get_effective_today,
+    _get_hours_left_before_cutover
 )
 from django.utils import timezone
 from users.streak_utils import update_user_streak, get_streak_status, get_streak_history
@@ -62,12 +69,14 @@ class DashboardView(TemplateView):
             generation_error = today_plan.generation_error if today_plan else None
 
             tasks = []
+            display_tasks = []
             total_tasks = 0
             completed_tasks = 0
             today_remaining = 0
             study_hours = 0
             total_hours_goal = float(profile.study_hours or 4.0)
             hours_percentage = 0
+            revision_tasks_count = 0
 
             study_tips = []
             mood_note = ''
@@ -82,13 +91,40 @@ class DashboardView(TemplateView):
                 study_hours = float(today_plan.total_study_hours or 0)
                 hours_percentage = round((study_hours / total_hours_goal * 100), 1) if total_hours_goal > 0 else 0
 
+                # --------------------------------------------------------
+                # TASK ORDERING: revisions (spaced-repetition recall
+                # checks, linked via the ChapterRevision.task reverse FK)
+                # now render inline with the regular tasks, in the SAME
+                # "Today's Tasks" list, but always AFTER every regular
+                # task - regardless of their stored `order` value (which
+                # historically put revisions first, since
+                # _execute_plan_generation() builds
+                # revision_task_dicts + ai_tasks in that sequence).
+                #
+                # This is purely a display-order decision made here in
+                # Python: fetch both groups, tag each Task instance with
+                # a plain `is_revision_task` attribute (so the template
+                # doesn't need to guess from title text or re-query per
+                # row), then concatenate regular + revision.
+                # --------------------------------------------------------
+                regular_qs = list(tasks.exclude(chapter_revision__isnull=False).order_by('order'))
+                revision_qs = list(tasks.filter(chapter_revision__isnull=False).order_by('order'))
+
+                for t in regular_qs:
+                    t.is_revision_task = False
+                for t in revision_qs:
+                    t.is_revision_task = True
+
+                display_tasks = regular_qs + revision_qs
+                revision_tasks_count = len(revision_qs)
+
                 if today_plan.ai_response:
                     study_tips = today_plan.ai_response.get('breakdown', {}).get('study_tips', [])
                     mood_note = today_plan.ai_response.get('mood_note', '')
                     subject_breakdown = today_plan.ai_response.get('breakdown', {}).get('subject_breakdown', {})
                     break_schedule = today_plan.ai_response.get('breakdown', {}).get('break_schedule', '')
 
-           
+            all_done_today = has_full_plan and total_tasks > 0 and completed_tasks == total_tasks
             streak_data = get_streak_status(profile)
             streak = streak_data.get('current_streak', 0)
             longest_streak = streak_data.get('longest_streak', 0)
@@ -177,6 +213,8 @@ class DashboardView(TemplateView):
                 'hours_percentage': hours_percentage,
                 'mood_choices': mood_choices,
                 'tasks': tasks,
+                'display_tasks': display_tasks,
+                'revision_tasks_count': revision_tasks_count,
                 'total_tasks': total_tasks,
                 'completed_tasks': completed_tasks,
                 'today_remaining': today_remaining,
@@ -198,6 +236,7 @@ class DashboardView(TemplateView):
                 'generation_status': generation_status,
                 'is_generating': is_generating,
                 'generation_error': generation_error,
+                'all_done_today': all_done_today,
             })
 
         except UserProfile.DoesNotExist:
@@ -211,6 +250,9 @@ class DashboardView(TemplateView):
             context['weekly_hours'] = 0
             context['days_studied'] = 0
             context['days_remaining'] = 0
+            context['display_tasks'] = []
+            context['revision_tasks_count'] = 0
+            context['all_done_today'] = False
 
         context['user'] = user
         context['now'] = get_effective_today()
@@ -269,6 +311,14 @@ class TaskView(TemplateView):
                     id__in=self.task.sub_topic_ids
                 ).values_list('name', flat=True))
 
+            # Whether this task is a spaced-repetition revision - used by
+            # task.html to show a "Revision X/5" indicator instead of the
+            # normal Learn/Practice/Review framing, if the template opts
+            # in to it. Falls back gracefully (False) for ordinary tasks.
+            revision = self.task.chapter_revision.first()
+            is_revision_task = revision is not None
+            revision_number = revision.revision_number if revision else None
+
             next_task = get_next_task(profile, self.task)
             has_next_task = next_task is not None
             next_task_url = reverse('myapp:task', args=[next_task.id]) if next_task else None
@@ -287,6 +337,8 @@ class TaskView(TemplateView):
                 'task_hours': float(self.task.estimated_hours),
                 'is_completed': self.task.is_completed,
                 'task_subtopics': subtopics,
+                'is_revision_task': is_revision_task,
+                'revision_number': revision_number,
                 'has_next_task': has_next_task,
                 'next_task_url': next_task_url,
                 'set_paused_url': set_paused_url,
@@ -483,6 +535,24 @@ def create_backlog_from_subtopics_api(request):
                 pass
         task.save()
 
+       
+        revision = task.chapter_revision.first()
+        if revision:
+            from users.models import _find_next_available_revision_slot, RevisionStatusChoices
+            total_subtopics = len(task.sub_topic_ids or []) or 1
+            remaining_fraction = len(backlog_subtopic_ids) / total_subtopics
+            new_hours = round(max(0.2, float(revision.estimated_hours) * remaining_fraction), 1)
+            new_date = _find_next_available_revision_slot(
+                revision.user, get_effective_today() + timedelta(days=1)
+            )
+            revision.estimated_hours = new_hours
+            revision.scheduled_date = new_date
+            revision.status = RevisionStatusChoices.PENDING
+            revision.task = None
+            revision.save(update_fields=['estimated_hours', 'scheduled_date', 'status', 'task', 'updated_at'])
+            # NOT calling revision.mark_completed() - partial credit doesn't
+            # count toward revision_count/mastery.
+
         plan = task.plan
         hours_to_count = float(task.actual_hours) if task.actual_hours else float(task.estimated_hours)
         plan.completed_study_hours = float(plan.completed_study_hours or 0) + hours_to_count
@@ -512,3 +582,115 @@ def create_backlog_from_subtopics_api(request):
             'status': 'error',
             'message': str(e)
         }, status=400)
+
+
+# ======================================================================
+# POST-COMPLETION FLOW: "extra revision offer" vs "practice mode"
+# ======================================================================
+#
+# Single gatekeeper endpoint, called from dashboard.js once the page
+# detects `CFG.allDoneToday`. It decides which of the two post-
+# completion modals (if any) to show:
+#
+#   - show_extra_revision: there's a future revision that could be
+#     pulled forward today, it fits in the remaining hours, AND no
+#     extra revision has already been added today (the one-per-day cap
+#     below).
+#   - show_practice_mode: everything else - either nothing upcoming,
+#     it doesn't fit, or the cap has already been used today.
+#
+# The actual task creation still goes through users.views.add_extra_
+# revision_api, which re-validates independently (never trusts this
+# check's result blindly).
+# ======================================================================
+
+@login_required
+def check_practice_mode_api(request):
+    """
+    Single source of truth for what to show once today's plan is fully
+    complete. See module docstring above for the decision logic.
+    """
+    try:
+        profile = request.user.profile
+    except UserProfile.DoesNotExist:
+        return JsonResponse({'status': 'error', 'message': 'Profile not found.'}, status=404)
+
+    today = get_effective_today()
+    today_plan = Plan.objects.filter(user=profile, plan_date=today).first()
+
+    if not today_plan or not today_plan.is_full_plan:
+        return JsonResponse({'status': 'success', 'all_done': False})
+
+    all_tasks = Task.objects.filter(plan=today_plan)
+    total_tasks = all_tasks.count()
+    completed_tasks = all_tasks.filter(is_completed=True).count()
+
+    if total_tasks == 0 or completed_tasks < total_tasks:
+        return JsonResponse({'status': 'success', 'all_done': False})
+
+    # ------------------------------------------------------------
+    # ONE-EXTRA-REVISION-PER-DAY CAP: add_extra_revision_api always
+    # tags the task it creates with ai_recommendation.is_extra_
+    # pulled_forward = True. Checking for that tag - rather than a
+    # separate model field - means no migration is needed and this
+    # stays trivially correct even across plan regeneration, since a
+    # regenerate wipes non-revision tasks but this flag only ever
+    # lives on a revision-linked task that regeneration doesn't touch.
+    # ------------------------------------------------------------
+    already_added_extra = all_tasks.filter(
+        ai_recommendation__is_extra_pulled_forward=True
+    ).exists()
+
+    next_revision = None
+    hours_left = _get_hours_left_before_cutover()
+    fits = False
+
+    if not already_added_extra:
+        next_revision = _get_next_upcoming_revision(profile.user, today)
+        if next_revision:
+            fits = hours_left >= float(next_revision.estimated_hours)
+
+    show_extra_revision = bool(next_revision) and fits
+    show_practice_mode = not show_extra_revision
+
+    return JsonResponse({
+        'status': 'success',
+        'all_done': True,
+        'already_added_extra': already_added_extra,
+        'hours_left': hours_left,
+        'show_extra_revision': show_extra_revision,
+        'show_practice_mode': show_practice_mode,
+        'next_revision': {
+            'id': next_revision.id,
+            'chapter_name': next_revision.chapter.name,
+            'subject_name': next_revision.chapter.subject.name,
+            'revision_number': next_revision.revision_number,
+            'estimated_hours': float(next_revision.estimated_hours),
+        } if next_revision else None,
+    })
+
+
+@login_required
+def practice_mode_api(request):
+    """
+    Logs practice mode session - just records that user practiced.
+    """
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
+
+    try:
+        profile = request.user.profile
+    except UserProfile.DoesNotExist:
+        return JsonResponse({'status': 'error', 'message': 'Profile not found.'}, status=404)
+
+    today = get_effective_today()
+    
+    # Create a practice session in daily history
+    plan = Plan.objects.filter(user=profile, plan_date=today).first()
+    if plan:
+        create_or_update_daily_history(profile, plan, today)
+    
+    return JsonResponse({
+        'status': 'success',
+        'message': 'Practice session logged! Keep up the great work! 🎯'
+    })

@@ -29,6 +29,18 @@ class GeminiPlanGenerator:
     |'FRESH_TAKE'|'GENERAL', 'note': '<optional free text>'} to make the
     new plan actually respond to *why* the student rejected the last one,
     instead of just re-running the same generation.
+
+    SPACED-REPETITION REVISIONS: `has_scheduled_revisions` should be set
+    True whenever users/views.py:_execute_plan_generation() has already
+    built and deducted hours for spaced-repetition revision tasks
+    (Day+1/+3/+7/+14/+30 recall checks for completed chapters - see
+    users/models.py:ChapterRevision). Those tasks are built deterministically
+    server-side and are NOT something Gemini plans. Passing True here does
+    two things: (1) it adds a short note to the prompt so Gemini doesn't
+    try to invent its own "revision"/"recap" tasks and duplicate them,
+    and (2) it tells `_enforce_subject_diversity` to skip its own
+    synthetic "REVISE: Quick Recap" fallback task, since a real revision
+    is already covering that need today.
     """
 
     REGEN_REASON_GUIDANCE = {
@@ -63,7 +75,7 @@ class GeminiPlanGenerator:
                        yesterday_summary=None, mood=None, adjusted_hours=None,
                        completed_tasks=None, completed_hours=0,
                        syllabus_forecast=None, subject_stats=None,
-                       regeneration_reason=None):
+                       regeneration_reason=None, has_scheduled_revisions=False):
         """
         Generate a study plan using Gemini API.
 
@@ -74,7 +86,10 @@ class GeminiPlanGenerator:
             backlog_items: list of backlog items
             yesterday_summary: dict with yesterday's plan + tasks (see users/views.py:_get_yesterday_summary)
             mood: user's mood
-            adjusted_hours: remaining hours to fill (total_hours - completed_hours)
+            adjusted_hours: remaining hours to fill (total_hours - completed_hours),
+                already net of any spaced-repetition revision hours if
+                has_scheduled_revisions is True - Gemini only ever plans
+                the leftover budget, never the revisions themselves.
             completed_tasks: list of completed tasks to preserve
             completed_hours: total hours already completed
             syllabus_forecast: OPTIONAL dict from get_syllabus_forecast() -- exact
@@ -85,6 +100,10 @@ class GeminiPlanGenerator:
                 workload snapshot is derived from chapter_progress instead.
             regeneration_reason: OPTIONAL dict {'type': ..., 'note': ...} --
                 why the student asked for a new plan. See REGEN_REASON_GUIDANCE.
+            has_scheduled_revisions: OPTIONAL bool - True when the caller has
+                already built deterministic spaced-repetition revision tasks
+                for today (see class docstring). Defaults False so existing
+                callers behave exactly as before.
         """
         subject_snapshot = self._compute_subject_snapshot(chapter_progress, subject_stats)
         yesterday_subjects = self._extract_yesterday_subjects(yesterday_summary)
@@ -94,6 +113,7 @@ class GeminiPlanGenerator:
             backlog_items or [], yesterday_summary, mood, adjusted_hours,
             completed_tasks, completed_hours, syllabus_forecast,
             subject_snapshot, yesterday_subjects, regeneration_reason,
+            has_scheduled_revisions,
         )
 
         print("\n" + "=" * 80)
@@ -121,7 +141,8 @@ class GeminiPlanGenerator:
                 )
 
         parsed_response = self._enforce_subject_diversity(
-            parsed_response, subject_snapshot, yesterday_subjects, adjusted_hours
+            parsed_response, subject_snapshot, yesterday_subjects, adjusted_hours,
+            has_scheduled_revisions,
         )
 
         print("\n" + "=" * 80)
@@ -209,10 +230,12 @@ class GeminiPlanGenerator:
         else:
             candidates.sort(key=lambda c: -c['pending_sub_topics'])
         return candidates[0]['subject']
+
     def _build_prompt(self, user_profile, plan, chapter_progress, backlog_items,
                        yesterday_summary, mood, adjusted_hours, completed_tasks,
                        completed_hours, syllabus_forecast, subject_snapshot,
-                       yesterday_subjects, regeneration_reason=None):
+                       yesterday_subjects, regeneration_reason=None,
+                       has_scheduled_revisions=False):
         """
         Build the prompt for Gemini API. Framed around one goal: the
         student finishes the WHOLE syllabus, across every subject, before
@@ -267,6 +290,16 @@ Student: {user_profile.get_academic_status_display()} | Coaching: {coaching_name
 
         
         prompt += f"\nAlready studied today: {completed_hours:.1f}h. Generate tasks for the remaining {adjusted_hours:.1f}h.\n"
+
+        if has_scheduled_revisions:
+            prompt += (
+                "\nNote: spaced-repetition revision tasks for previously completed "
+                "chapters are scheduled separately and their hours are already "
+                "deducted from the budget above -- do NOT generate your own "
+                "'revision', 'recap', or 'revise previous chapter' tasks; focus "
+                "entirely on new learning/practice from the pending chapters and "
+                "backlog below.\n"
+            )
 
         if completed_tasks and completed_tasks.get('tasks'):
             completed_tasks_list = completed_tasks.get('tasks', [])
@@ -440,7 +473,8 @@ Go chapter-wise, as deep as {days_left} days allow. For "Not Started"/"Partial" 
             logger.error(f"Error parsing AI response: {e}")
             return None
 
-    def _enforce_subject_diversity(self, parsed_response, subject_snapshot, yesterday_subjects, adjusted_hours):
+    def _enforce_subject_diversity(self, parsed_response, subject_snapshot, yesterday_subjects,
+                                    adjusted_hours, has_scheduled_revisions=False):
         if not parsed_response or not isinstance(parsed_response.get('tasks'), list):
             return parsed_response
 
@@ -473,7 +507,13 @@ Go chapter-wise, as deep as {days_left} days allow. For "Not Started"/"Partial" 
             subjects_in_plan.add(maths_subject_name)
 
         
-        if len(subjects_in_plan) < 2 and len(all_subjects) > 1:
+        # Skip the synthetic "REVISE: Quick Recap" fallback entirely on
+        # days that already have real spaced-repetition revision tasks
+        # (has_scheduled_revisions=True) - those already cover the
+        # "bring back a stalled subject via revision" need, and stacking
+        # a second, generic revise task on top would be redundant and
+        # eat into the AI's already-reduced hour budget for no benefit.
+        if len(subjects_in_plan) < 2 and len(all_subjects) > 1 and not has_scheduled_revisions:
             preferred = self._weakest_subject(
                 subject_snapshot, exclude=subjects_in_plan | yesterday_subjects
             )

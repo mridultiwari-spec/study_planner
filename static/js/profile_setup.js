@@ -718,9 +718,6 @@ function toggleSameTarget() {
     }
 }
 
-// ============================================================
-// STUDY STYLE DETECTION
-// ============================================================
 function detectStudyStyle() {
     const morning = document.getElementById('preferredMorning');
     const midday = document.getElementById('preferredMidday');
@@ -766,9 +763,6 @@ function detectStudyStyle() {
     styleDisplay.style.color = color;
 }
 
-// ============================================================
-// COACHING FIELDS TOGGLE
-// ============================================================
 function toggleCoachingFields(value) {
     const details = document.getElementById('coachingDetails');
     const coachingOptions = document.querySelectorAll('.coaching-option');
