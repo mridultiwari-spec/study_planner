@@ -124,7 +124,21 @@ class DashboardView(TemplateView):
                     subject_breakdown = today_plan.ai_response.get('breakdown', {}).get('subject_breakdown', {})
                     break_schedule = today_plan.ai_response.get('breakdown', {}).get('break_schedule', '')
 
-            all_done_today = has_full_plan and total_tasks > 0 and completed_tasks == total_tasks
+            # ============================================================
+            # FIXED: all_done_today should check if ALL tasks are completed
+            # AND there are no pending revisions already in the plan
+            # ============================================================
+            all_done_today = False
+            if has_full_plan and total_tasks > 0 and completed_tasks == total_tasks:
+                # Check if there are any revision tasks in the plan
+                revision_tasks = tasks.filter(chapter_revision__isnull=False)
+                all_revisions_completed = revision_tasks.filter(is_completed=True).count() == revision_tasks.count()
+                
+                # Only set all_done_today if all tasks are completed
+                # AND either there are no revision tasks, or all revision tasks are completed
+                if revision_tasks.count() == 0 or all_revisions_completed:
+                    all_done_today = True
+
             streak_data = get_streak_status(profile)
             streak = streak_data.get('current_streak', 0)
             longest_streak = streak_data.get('longest_streak', 0)
@@ -236,7 +250,7 @@ class DashboardView(TemplateView):
                 'generation_status': generation_status,
                 'is_generating': is_generating,
                 'generation_error': generation_error,
-                'all_done_today': all_done_today,
+                'all_done_today': all_done_today,  # ← FIXED: Now correctly calculated
             })
 
         except UserProfile.DoesNotExist:

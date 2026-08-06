@@ -1,7 +1,3 @@
-/* ============================================================
-   dashboard.js
-   ============================================================ */
-
 (function () {
     const CFG = window.DashboardConfig || {
         hasFullPlan: false,
@@ -17,7 +13,6 @@
         return document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
     }
 
-    /* ============ LOGOUT MODAL ============ */
     function showLogoutModal() {
         const modal = document.getElementById('logoutModal');
         if (modal) modal.style.display = 'flex';
@@ -41,8 +36,6 @@
         document.body.appendChild(form);
         form.submit();
     }
-
-    /* ============ TOASTS ============ */
     function showToast(message, type = 'info') {
         const container = document.getElementById('toastContainer') || document.body;
         const toast = document.createElement('div');
@@ -78,8 +71,6 @@
             setTimeout(() => toast.remove(), 300);
         }, 3000);
     }
-
-    /* ============ LOADER OVERLAY ============ */
     let loaderInterval = null;
 
     function showLoader() {
@@ -116,8 +107,6 @@
             if (progressBar) progressBar.style.width = '0%';
         }, 500);
     }
-
-    /* ============ CELEBRATION MODAL ============ */
     function closeCelebrationModal() {
         const modal = document.getElementById('celebrationModal');
         if (modal) modal.style.display = 'none';
@@ -127,6 +116,14 @@
         if (CFG.userId != null) {
             sessionStorage.setItem('celebrationShown_' + CFG.userId, today);
         }
+        setTimeout(() => {
+            if (CFG.allDoneToday) {
+                const extraOfferedKey = 'extraOffered_' + CFG.userId + '_' + new Date().toDateString();
+                if (!sessionStorage.getItem(extraOfferedKey)) {
+                    maybeOfferExtraRevision();
+                }
+            }
+        }, 500);
     }
 
     function createConfetti() {
@@ -148,8 +145,6 @@
             container.appendChild(confetti);
         }
     }
-
-    /* ============ MOOD MODAL ============ */
     let selectedMoodData = {
         mood: null,
         baseHours: null,
@@ -330,8 +325,6 @@
                 }
             });
     }
-
-    /* ============ MOOD CONFIRMATION MODAL ============ */
     function showMoodConfirmation() {
         const data = selectedMoodData;
 
@@ -758,34 +751,25 @@
             }
         }, 1000);
     }
+    let extraRevisionAdded = false;
 
-    /* ============================================================
-       EXTRA REVISION FUNCTIONS
-       ============================================================ */
     function maybeOfferExtraRevision() {
         if (!CFG.allDoneToday) return;
+        
+        const extraOfferedKey = 'extraOffered_' + CFG.userId + '_' + new Date().toDateString();
+        if (sessionStorage.getItem(extraOfferedKey) === 'true') {
+            return;
+        }
         
         fetch('/api/revision/check-extra/', { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
             .then((response) => response.json())
             .then((data) => {
                 if (data.status === 'success') {
-                    if (data.show_practice) {
-                        // All done - show practice mode
-                        showPracticeModeModal();
-                    } else if (data.available) {
-                        // Extra revision available
+                    if (data.available && data.fits) {
+                        sessionStorage.setItem(extraOfferedKey, 'true');
                         handleExtraRevisionCheckResponse(data);
-                    } else if (data.already_added) {
-                        showToast('📚 You already added an extra revision today! Take a break!', 'info');
-                        showPracticeModeModal();
-                    } else if (data.no_fit) {
-                        showToast(`🧘 Not enough time left for revision (${data.hours_left}h left). Take a break!`, 'info');
-                        showPracticeModeModal();
-                    } else if (data.no_upcoming) {
-                        showToast('📚 No upcoming revisions available. Great work!', 'success');
-                        showPracticeModeModal();
-                    } else {
-                        // Fallback - show practice mode
+                    } else if (data.show_practice) {
+                        sessionStorage.setItem(extraOfferedKey, 'true');
                         showPracticeModeModal();
                     }
                 }
@@ -853,6 +837,7 @@
             .then((data) => {
                 if (data.status === 'success') {
                     showToast('✅ ' + data.message, 'success');
+                    extraRevisionAdded = true;
                     closeExtraRevisionModal();
                     setTimeout(() => window.location.reload(), 800);
                 } else {
@@ -871,8 +856,6 @@
                 btn.disabled = false;
             });
     }
-
-    /* ============ EXPOSE GLOBALS ============ */
     window.showLogoutModal = showLogoutModal;
     window.closeLogoutModal = closeLogoutModal;
     window.confirmLogout = confirmLogout;
@@ -896,8 +879,9 @@
     window.closePracticeModal = closePracticeModal;
     window.startPracticeMode = startPracticeMode;
 
-    /* ============ WIRE UP EVENT LISTENERS ============ */
     document.addEventListener('DOMContentLoaded', function () {
+        extraRevisionAdded = false;
+        
         document.getElementById('logoutModal')?.addEventListener('click', function (e) {
             if (e.target === this) closeLogoutModal();
         });
@@ -938,12 +922,10 @@
             }
         });
 
-        // Check for extra revision offer when all tasks are done
         if (CFG.allDoneToday) {
             setTimeout(maybeOfferExtraRevision, 1800);
         }
 
-        // Celebration modal auto-show on full completion
         if (CFG.hasFullPlan && CFG.totalTasks > 0 && CFG.completedTasks === CFG.totalTasks) {
             const today = new Date().toDateString();
             const lastShown = CFG.userId != null ? sessionStorage.getItem('celebrationShown_' + CFG.userId) : null;
@@ -959,14 +941,12 @@
             }
         }
 
-        // Auto-open mood modal if no mood and no plan yet
         if (!CFG.hasMood && !CFG.hasFullPlan) {
             setTimeout(function () {
                 showMoodModal();
             }, 500);
         }
 
-        // Plan generation polling
         if (CFG.isAuthenticated) {
             pollInterval = setInterval(pollPlanStatus, 8000);
             setTimeout(pollPlanStatus, 1000);

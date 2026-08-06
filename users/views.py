@@ -1743,9 +1743,7 @@ def _build_revision_tasks(due_revisions):
 # users/views.py is unchanged.
 # ======================================================================
 
-# users/views.py - Replace the check_extra_revision_api with this:
-
-# users/views.py - Replace the entire check_extra_revision_api
+# users/views.py - check_extra_revision_api
 
 @login_required
 def check_extra_revision_api(request):
@@ -1778,36 +1776,20 @@ def check_extra_revision_api(request):
             'status': 'success', 
             'available': False, 
             'already_added': True,
-            'show_practice': True,  # ← FIX: Show practice mode if already added
-            'message': 'You already added an extra revision today! Take a break!'
+            'show_practice': True,
+            'message': 'You already added an extra revision today!'
         })
 
     # Get the next upcoming revision (scheduled_date > today)
     revision = _get_next_upcoming_revision(profile.user, today)
     if not revision:
-        # Check if there are any revisions at all (even past due)
-        any_revision = ChapterRevision.objects.filter(
-            user=profile.user,
-            status__in=[RevisionStatusChoices.PENDING, RevisionStatusChoices.DUE]
-        ).exists()
-        
-        if any_revision:
-            # There are revisions but they're not upcoming
-            return JsonResponse({
-                'status': 'success',
-                'available': False,
-                'show_practice': True,  # ← FIX: Show practice mode
-                'no_upcoming': True,
-                'message': 'You have revisions scheduled. Complete them in your regular plan.'
-            })
-        else:
-            # No revisions at all
-            return JsonResponse({
-                'status': 'success',
-                'available': False,
-                'show_practice': True,  # ← FIX: Show practice mode
-                'message': '🎉 All tasks and revisions completed! Take a break!'
-            })
+        # No upcoming revisions - show practice mode
+        return JsonResponse({
+            'status': 'success',
+            'available': False,
+            'show_practice': True,
+            'message': '🎉 No upcoming revisions! Take a break!'
+        })
 
     hours_left = _get_hours_left_before_cutover()
     estimated_hours = float(revision.estimated_hours)
@@ -1817,10 +1799,10 @@ def check_extra_revision_api(request):
         return JsonResponse({
             'status': 'success',
             'available': False,
-            'show_practice': True,  # ← FIX: Show practice mode
+            'show_practice': True,
             'no_fit': True,
             'hours_left': hours_left,
-            'message': f"Not enough time left for revision ({hours_left}h left, needs {estimated_hours}h). Take a break!",
+            'message': f"Not enough time left ({hours_left}h left, needs {estimated_hours}h)",
             'revision': {
                 'id': revision.id,
                 'chapter_name': revision.chapter.name,
