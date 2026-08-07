@@ -5,9 +5,9 @@ from django.utils.html import format_html
 from .models import (
     CustomUser, UserProfile, Subject, Chapter, UserChapterProgress,
     ChapterSubTopic, UserSubTopicProgress, DailyHistory,
-    Plan, Task, Backlog, WeeklyLeaderboardCache,
+    Plan, Task, Backlog, WeeklyLeaderboardCache, ChapterRevision,
     MoodChoices, PlanStatusChoices, TaskStatusChoices,
-    BacklogPriorityChoices, BacklogStatusChoices
+    BacklogPriorityChoices, BacklogStatusChoices, RevisionStatusChoices
 )
 
 
@@ -341,6 +341,11 @@ class ChapterSubTopicAdmin(admin.ModelAdmin):
 class UserChapterProgressAdmin(admin.ModelAdmin):
     """
     User Chapter Progress Admin Configuration - ALL fields visible
+
+    Includes the spaced-repetition mirror fields (revision_count,
+    last_revision_date) that live on this model alongside status -
+    these were previously missing from the admin even though the model
+    has had them for a while.
     """
     list_display = (
         'id',
@@ -348,6 +353,8 @@ class UserChapterProgressAdmin(admin.ModelAdmin):
         'chapter',
         'status',
         'completed_at',
+        'revision_count',
+        'last_revision_date',
         'created_at',
         'updated_at'
     )
@@ -363,6 +370,9 @@ class UserChapterProgressAdmin(admin.ModelAdmin):
         }),
         ('Progress', {
             'fields': ('status', 'completed_at')
+        }),
+        ('Spaced-Repetition Revision Tracking', {
+            'fields': ('revision_count', 'last_revision_date')
         }),
         ('Timestamps', {
             'fields': ('created_at', 'updated_at'),
@@ -505,6 +515,8 @@ class PlanAdmin(admin.ModelAdmin):
         'generation_completed_at'
     )
     
+    raw_id_fields = ('previous_plan', 'original_plan')
+    
     fieldsets = (
         ('User & Date', {
             'fields': ('user', 'plan_date')
@@ -610,6 +622,7 @@ class TaskAdmin(admin.ModelAdmin):
     )
     
     readonly_fields = ('created_at', 'updated_at')
+    raw_id_fields = ('plan', 'user')
     
     fieldsets = (
         ('Plan & User', {
@@ -687,6 +700,7 @@ class BacklogAdmin(admin.ModelAdmin):
     )
     
     readonly_fields = ('created_at', 'updated_at', 'created_date')
+    raw_id_fields = ('user', 'task', 'plan')
     
     fieldsets = (
         ('User & References', {
@@ -717,6 +731,63 @@ class BacklogAdmin(admin.ModelAdmin):
         """Preview reason"""
         return obj.reason[:50] + '...' if obj.reason and len(obj.reason) > 50 else obj.reason
     reason_preview.short_description = 'Reason Preview'
+
+
+@admin.register(ChapterRevision)
+class ChapterRevisionAdmin(admin.ModelAdmin):
+    """
+    Chapter Revision Admin Configuration - ALL fields visible
+
+    Tracks the 5 spaced-repetition checkpoints (Day+1/+3/+7/+14/+30)
+    created automatically once a chapter is marked Completed. This
+    model previously had no admin registration at all.
+    """
+    list_display = (
+        'id',
+        'user',
+        'chapter',
+        'revision_number',
+        'scheduled_date',
+        'status',
+        'estimated_hours',
+        'completed_date',
+        'task',
+        'created_at',
+        'updated_at'
+    )
+
+    list_filter = (
+        'status',
+        'revision_number',
+        'chapter__subject',
+        'scheduled_date',
+    )
+
+    search_fields = (
+        'user__email',
+        'chapter__name',
+        'chapter__subject__name',
+    )
+
+    ordering = ('scheduled_date', 'revision_number')
+    raw_id_fields = ('user', 'chapter', 'task')
+    readonly_fields = ('created_at', 'updated_at')
+
+    fieldsets = (
+        ('User & Chapter', {
+            'fields': ('user', 'chapter')
+        }),
+        ('Revision Schedule', {
+            'fields': ('revision_number', 'scheduled_date', 'estimated_hours')
+        }),
+        ('Status', {
+            'fields': ('status', 'completed_date', 'task')
+        }),
+        ('Timestamps', {
+            'fields': ('created_at', 'updated_at'),
+            'classes': ('collapse',)
+        }),
+    )
 
 
 @admin.register(WeeklyLeaderboardCache)
@@ -793,7 +864,6 @@ class WeeklyLeaderboardCacheAdmin(admin.ModelAdmin):
     )
 
 
-# Customize admin site headers
 admin.site.site_header = 'MyApp Administration'
 admin.site.site_title = 'MyApp Admin Portal'
 admin.site.index_title = 'Welcome to MyApp Admin Portal'

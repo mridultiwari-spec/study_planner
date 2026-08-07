@@ -1,0 +1,389 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Revisions - MyApp</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/revision.css' %}">
+</head>
+
+<body>
+    <aside class="sidebar">
+        <div class="sidebar-brand">
+            <i class="fas fa-rocket"></i>
+            <span>MyApp</span>
+        </div>
+
+        <nav class="sidebar-nav">
+            <a href="{% url 'myapp:dashboard' %}" class="nav-item">
+                <i class="fas fa-home"></i>
+                <span>Home</span>
+            </a>
+            <a href="{% url 'users:progress' %}" class="nav-item">
+                <i class="fas fa-chart-line"></i>
+                <span>Progress</span>
+            </a>
+            <a href="{% url 'users:plans' %}" class="nav-item">
+                <i class="fas fa-calendar-check"></i>
+                <span>Plans</span>
+            </a>
+            <a href="{% url 'users:stats' %}" class="nav-item">
+                <i class="fas fa-chart-pie"></i>
+                <span>Stats</span>
+            </a>
+            <a href="{% url 'users:leaderboard' %}" class="nav-item">
+                <i class="fas fa-trophy"></i>
+                <span>Leaderboard</span>
+            </a>
+        </nav>
+
+        <div class="sidebar-footer">
+            <a href="{% url 'users:profile' %}" class="nav-item">
+                <div class="user-info">
+                    <div class="user-avatar">{{ display_name|first|upper }}</div>
+                    <div class="user-details">
+                        <span class="user-name">{{ display_name }}</span>
+                        <span class="user-role">User</span>
+                    </div>
+                </div>
+            </a>
+            <button type="button" class="nav-item logout" onclick="showLogoutModal()">
+                <i class="fas fa-sign-out-alt"></i>
+                <span>Logout</span>
+            </button>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <div class="page-header">
+            <div>
+                <h1><i class="fas fa-sync-alt"></i> My Revisions</h1>
+                <p class="text-muted">Track your spaced-repetition revision progress</p>
+            </div>
+            <div class="header-stats">
+                <div class="stat-badge">
+                    <span class="stat-number">{{ today_count|default:"0" }}</span>
+                    <span class="stat-label">Today</span>
+                </div>
+                <div class="stat-badge">
+                    <span class="stat-number">{{ upcoming_count|default:"0" }}</span>
+                    <span class="stat-label">This Week</span>
+                </div>
+                <div class="stat-badge">
+                    <span class="stat-number">{{ completed_count|default:"0" }}</span>
+                    <span class="stat-label">Completed</span>
+                </div>
+                <div class="stat-badge">
+                    <span class="stat-number">{{ mastered_count|default:"0" }}</span>
+                    <span class="stat-label">Mastered</span>
+                </div>
+                <div class="stat-badge">
+                    <span class="stat-number">{{ streak|default:"0" }}</span>
+                    <span class="stat-label">Day Streak</span>
+                </div>
+            </div>
+        </div>
+
+        
+        <div class="revision-tabs">
+            <button class="tab-btn active" data-tab="today">
+                <i class="fas fa-calendar-day"></i> Today's Scheduled
+                {% if today_count > 0 %}
+                <span class="tab-badge">{{ today_count }}</span>
+                {% endif %}
+            </button>
+            <button class="tab-btn" data-tab="upcoming">
+                <i class="fas fa-calendar-week"></i> Upcoming This Week
+                {% if upcoming_count > 0 %}
+                <span class="tab-badge">{{ upcoming_count }}</span>
+                {% endif %}
+            </button>
+            <button class="tab-btn" data-tab="completed">
+                <i class="fas fa-check-circle"></i> Completed
+                {% if completed_count > 0 %}
+                <span class="tab-badge completed">{{ completed_count }}</span>
+                {% endif %}
+            </button>
+            <button class="tab-btn" data-tab="mastered">
+                <i class="fas fa-medal"></i> Mastered
+                {% if mastered_count > 0 %}
+                <span class="tab-badge gold">{{ mastered_count }}</span>
+                {% endif %}
+            </button>
+        </div>
+
+       
+        <div class="tab-content">
+            <div class="tab-panel active" id="tab-today">
+                {% if today_revisions %}
+                <div class="revision-list">
+                    {% for revision in today_revisions %}
+                    <div class="revision-item {% if revision.status == 'DUE' %}due{% endif %}">
+                        <div class="revision-info">
+                            <div class="revision-header">
+                                <h3>{{ revision.chapter.name }}</h3>
+                                <span class="revision-badge">{{ revision.display_name }}</span>
+                                {% if revision.status == 'DUE' %}
+                                <span class="status-badge status-due">Due Now</span>
+                                {% else %}
+                                <span class="status-badge status-pending">Scheduled</span>
+                                {% endif %}
+                            </div>
+                            <p class="revision-subject">
+                                <i class="fas fa-book"></i> {{ revision.chapter.subject.name }}
+                            </p>
+                            <div class="revision-meta">
+                                <span><i class="fas fa-clock"></i> {{ revision.estimated_hours }}h</span>
+                                <span><i class="fas fa-calendar"></i> Due: {{ revision.scheduled_date|date:"M d, Y"
+                                    }}</span>
+                                <span><i class="fas fa-hourglass-half"></i> {{ revision.revision_number }}/5</span>
+                            </div>
+                            {% if revision.task %}
+                            <div class="revision-task-link">
+                                <a href="{% url 'myapp:task' revision.task.id %}" class="btn-sm btn-primary">
+                                    <i class="fas fa-play"></i> Continue Revision
+                                </a>
+                            </div>
+                            {% endif %}
+                        </div>
+                        <div class="revision-status-indicator">
+                            {% if revision.status == 'DUE' %}
+                            <div class="indicator-due">
+                                <i class="fas fa-exclamation-circle"></i>
+                            </div>
+                            {% else %}
+                            <div class="indicator-pending">
+                                <i class="fas fa-clock"></i>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="empty-state">
+                    <i class="fas fa-check-circle" style="color: var(--success);"></i>
+                    <h3>No revisions scheduled for today!</h3>
+                    <p>Great job! You're all caught up for today. 🎉</p>
+                </div>
+                {% endif %}
+            </div>
+
+           
+            <div class="tab-panel" id="tab-upcoming">
+                {% if upcoming_revisions %}
+                <div class="revision-list">
+                    {% for revision in upcoming_revisions %}
+                    <div class="revision-item upcoming">
+                        <div class="revision-info">
+                            <div class="revision-header">
+                                <h3>{{ revision.chapter.name }}</h3>
+                                <span class="revision-badge">{{ revision.display_name }}</span>
+                                <span class="status-badge status-pending">Upcoming</span>
+                            </div>
+                            <p class="revision-subject">
+                                <i class="fas fa-book"></i> {{ revision.chapter.subject.name }}
+                            </p>
+                            <div class="revision-meta">
+                                <span><i class="fas fa-clock"></i> {{ revision.estimated_hours }}h</span>
+                                <span><i class="fas fa-calendar"></i>
+                                    {% if revision.scheduled_date == today %}
+                                    Today
+                                    {% else %}
+                                    {{ revision.scheduled_date|date:"M d, Y" }}
+                                    {% endif %}
+                                </span>
+                                <span><i class="fas fa-hourglass-half"></i> {{ revision.revision_number }}/5</span>
+                                {% if revision.scheduled_date > today %}
+                                <span class="days-until">
+                                    <i class="fas fa-clock"></i>
+                                    {{ revision.scheduled_date|timeuntil }}
+                                </span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="revision-status-indicator">
+                            <div class="indicator-upcoming">
+                                <i class="fas fa-calendar-plus"></i>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="empty-state">
+                    <i class="fas fa-calendar-check" style="color: var(--primary-light);"></i>
+                    <h3>No upcoming revisions this week!</h3>
+                    <p>You're ahead of schedule. Keep up the great work! 🚀</p>
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="tab-panel" id="tab-completed">
+                {% if completed_revisions %}
+                <div class="revision-list">
+                    {% for revision in completed_revisions %}
+                    <div class="revision-item completed">
+                        <div class="revision-info">
+                            <div class="revision-header">
+                                <h3>{{ revision.chapter.name }}</h3>
+                                <span class="revision-badge completed-badge">✓ {{ revision.display_name }}</span>
+                                <span class="status-badge status-completed">Completed</span>
+                            </div>
+                            <p class="revision-subject">
+                                <i class="fas fa-book"></i> {{ revision.chapter.subject.name }}
+                            </p>
+                            <div class="revision-meta">
+                                <span><i class="fas fa-check-circle" style="color: var(--success);"></i>
+                                    Completed</span>
+                                <span><i class="fas fa-calendar"></i> {{ revision.updated_at|date:"M d, Y" }}</span>
+                                <span><i class="fas fa-hourglass-half"></i> {{ revision.revision_number }}/5</span>
+                            </div>
+                        </div>
+                        <div class="revision-status-indicator">
+                            <div class="indicator-completed">
+                                <i class="fas fa-check-circle"></i>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% if completed_revisions|length == 50 %}
+                <div class="view-more">
+                    <p class="text-muted">Showing last 50 completed revisions</p>
+                </div>
+                {% endif %}
+                {% else %}
+                <div class="empty-state">
+                    <i class="fas fa-book" style="color: var(--gray);"></i>
+                    <h3>No completed revisions yet</h3>
+                    <p>Start revising to build your knowledge! 💪</p>
+                </div>
+                {% endif %}
+            </div>
+            <div class="tab-panel" id="tab-mastered">
+                {% if mastered_revisions %}
+                <div class="revision-list">
+                    {% for revision in mastered_revisions %}
+                    <div class="revision-item mastered">
+                        <div class="revision-info">
+                            <div class="revision-header">
+                                <h3>{{ revision.chapter.name }}</h3>
+                                <span class="revision-badge mastered-badge">🏆 Mastered</span>
+                                <span class="status-badge status-mastered">Mastered</span>
+                            </div>
+                            <p class="revision-subject">
+                                <i class="fas fa-book"></i> {{ revision.chapter.subject.name }}
+                            </p>
+                            <div class="revision-meta">
+                                <span><i class="fas fa-check-circle" style="color: var(--gold);"></i>
+                                    All 5 revisions completed</span>
+                                <span><i class="fas fa-calendar"></i> {{ revision.updated_at|date:"M d, Y" }}</span>
+                            </div>
+                        </div>
+                        <div class="revision-status-indicator">
+                            <div class="indicator-mastered">
+                                <i class="fas fa-trophy"></i>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% if mastered_revisions|length == 50 %}
+                <div class="view-more">
+                    <p class="text-muted">Showing last 50 mastered chapters</p>
+                </div>
+                {% endif %}
+                {% else %}
+                <div class="empty-state">
+                    <i class="fas fa-medal" style="color: var(--gray);"></i>
+                    <h3>No mastered chapters yet</h3>
+                    <p>Complete all 5 revisions of a chapter to master it! 🏆</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+    </main>
+    <div class="modal-overlay" id="logoutModal">
+        <div class="modal-box">
+            <div class="modal-icon"></div>
+            <div class="modal-title">Logout Confirmation</div>
+            <div class="modal-message">Are you sure you want to logout? You'll need to login again to access your
+                dashboard.</div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" onclick="closeLogoutModal()">Cancel</button>
+                <button class="btn btn-danger" onclick="confirmLogout()">Logout</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function getCsrfToken() {
+            return document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+        }
+        document.addEventListener('DOMContentLoaded', function () {
+            const tabs = document.querySelectorAll('.tab-btn');
+            const panels = document.querySelectorAll('.tab-panel');
+
+            tabs.forEach(tab => {
+                tab.addEventListener('click', function () {
+                    tabs.forEach(t => t.classList.remove('active'));
+                    panels.forEach(p => p.classList.remove('active'));
+
+                    this.classList.add('active');
+
+                    const tabId = this.dataset.tab;
+                    const targetPanel = document.getElementById('tab-' + tabId);
+                    if (targetPanel) {
+                        targetPanel.classList.add('active');
+                    }
+                });
+            });
+        });
+        function showLogoutModal() {
+            const modal = document.getElementById('logoutModal');
+            if (modal) modal.style.display = 'flex';
+        }
+
+        function closeLogoutModal() {
+            const modal = document.getElementById('logoutModal');
+            if (modal) modal.style.display = 'none';
+        }
+
+        function confirmLogout() {
+            const csrfToken = getCsrfToken();
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '/logout/';
+            const csrfInput = document.createElement('input');
+            csrfInput.type = 'hidden';
+            csrfInput.name = 'csrfmiddlewaretoken';
+            csrfInput.value = csrfToken;
+            form.appendChild(csrfInput);
+            document.body.appendChild(form);
+            form.submit();
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            const modal = document.getElementById('logoutModal');
+            if (modal) {
+                modal.addEventListener('click', function (e) {
+                    if (e.target === this) closeLogoutModal();
+                });
+            }
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape') {
+                    closeLogoutModal();
+                }
+            });
+        });
+    </script>
+</body>
+
+</html>

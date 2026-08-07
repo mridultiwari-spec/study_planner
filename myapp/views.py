@@ -13,7 +13,14 @@ from datetime import date, timedelta, datetime
 from users.models import (
     UserProfile, Plan, Task, Backlog, 
     BacklogPriorityChoices, BacklogStatusChoices,
-    TaskStatusChoices, PlanStatusChoices
+    TaskStatusChoices, PlanStatusChoices, ChapterRevision,
+    RevisionStatusChoices, _find_next_available_revision_slot,
+    _get_next_upcoming_revision, _cascade_adjust_subsequent_revisions,
+)
+from users.views import (
+    create_or_update_daily_history,
+    get_effective_today,
+    _get_hours_left_before_cutover
 )
 from django.utils import timezone
 from users.streak_utils import update_user_streak, get_streak_status, get_streak_history
@@ -62,12 +69,14 @@ class DashboardView(TemplateView):
             generation_error = today_plan.generation_error if today_plan else None
 
             tasks = []
+            display_tasks = []
             total_tasks = 0
             completed_tasks = 0
             today_remaining = 0
             study_hours = 0
             total_hours_goal = float(profile.study_hours or 4.0)
             hours_percentage = 0
+            revision_tasks_count = 0
 
             study_tips = []
             mood_note = ''
@@ -82,6 +91,18 @@ class DashboardView(TemplateView):
                 study_hours = float(today_plan.total_study_hours or 0)
                 hours_percentage = round((study_hours / total_hours_goal * 100), 1) if total_hours_goal > 0 else 0
 
+               
+                regular_qs = list(tasks.exclude(chapter_revision__isnull=False).order_by('order'))
+                revision_qs = list(tasks.filter(chapter_revision__isnull=False).order_by('order'))
+
+                for t in regular_qs:
+                    t.is_revision_task = False
+                for t in revision_qs:
+                    t.is_revision_task = True
+
+                display_tasks = regular_qs + revision_qs
+                revision_tasks_count = len(revision_qs)
+
                 if today_plan.ai_response:
                     study_tips = today_plan.ai_response.get('breakdown', {}).get('study_tips', [])
                     mood_note = today_plan.ai_response.get('mood_note', '')
@@ -89,6 +110,14 @@ class DashboardView(TemplateView):
                     break_schedule = today_plan.ai_response.get('breakdown', {}).get('break_schedule', '')
 
            
+            all_done_today = False
+            if has_full_plan and total_tasks > 0 and completed_tasks == total_tasks:
+                revision_tasks = tasks.filter(chapter_revision__isnull=False)
+                all_revisions_completed = revision_tasks.filter(is_completed=True).count() == revision_tasks.count()
+                
+                if revision_tasks.count() == 0 or all_revisions_completed:
+                    all_done_today = True
+
             streak_data = get_streak_status(profile)
             streak = streak_data.get('current_streak', 0)
             longest_streak = streak_data.get('longest_streak', 0)
@@ -177,6 +206,8 @@ class DashboardView(TemplateView):
                 'hours_percentage': hours_percentage,
                 'mood_choices': mood_choices,
                 'tasks': tasks,
+                'display_tasks': display_tasks,
+                'revision_tasks_count': revision_tasks_count,
                 'total_tasks': total_tasks,
                 'completed_tasks': completed_tasks,
                 'today_remaining': today_remaining,
@@ -198,6 +229,7 @@ class DashboardView(TemplateView):
                 'generation_status': generation_status,
                 'is_generating': is_generating,
                 'generation_error': generation_error,
+                'all_done_today': all_done_today,
             })
 
         except UserProfile.DoesNotExist:
@@ -211,6 +243,9 @@ class DashboardView(TemplateView):
             context['weekly_hours'] = 0
             context['days_studied'] = 0
             context['days_remaining'] = 0
+            context['display_tasks'] = []
+            context['revision_tasks_count'] = 0
+            context['all_done_today'] = False
 
         context['user'] = user
         context['now'] = get_effective_today()
@@ -269,6 +304,11 @@ class TaskView(TemplateView):
                     id__in=self.task.sub_topic_ids
                 ).values_list('name', flat=True))
 
+           
+            revision = self.task.chapter_revision.first()
+            is_revision_task = revision is not None
+            revision_number = revision.revision_number if revision else None
+
             next_task = get_next_task(profile, self.task)
             has_next_task = next_task is not None
             next_task_url = reverse('myapp:task', args=[next_task.id]) if next_task else None
@@ -287,6 +327,8 @@ class TaskView(TemplateView):
                 'task_hours': float(self.task.estimated_hours),
                 'is_completed': self.task.is_completed,
                 'task_subtopics': subtopics,
+                'is_revision_task': is_revision_task,
+                'revision_number': revision_number,
                 'has_next_task': has_next_task,
                 'next_task_url': next_task_url,
                 'set_paused_url': set_paused_url,
@@ -367,7 +409,6 @@ def get_task_subtopics_api(request, task_id):
             from users.models import ChapterSubTopic, UserSubTopicProgress
             subtopics_queryset = ChapterSubTopic.objects.filter(id__in=task.sub_topic_ids)
             
-            # Get user's progress for these subtopics
             progress_map = {
                 p.sub_topic_id: p.status 
                 for p in UserSubTopicProgress.objects.filter(
@@ -483,6 +524,24 @@ def create_backlog_from_subtopics_api(request):
                 pass
         task.save()
 
+       
+        revision = task.chapter_revision.first()
+        if revision:
+            from users.models import _find_next_available_revision_slot, RevisionStatusChoices
+            total_subtopics = len(task.sub_topic_ids or []) or 1
+            remaining_fraction = len(backlog_subtopic_ids) / total_subtopics
+            new_hours = round(max(0.2, float(revision.estimated_hours) * remaining_fraction), 1)
+            new_date = _find_next_available_revision_slot(
+                revision.user, get_effective_today() + timedelta(days=1)
+            )
+            revision.estimated_hours = new_hours
+            revision.scheduled_date = new_date
+            revision.status = RevisionStatusChoices.PENDING
+            revision.task = None
+            revision.save(update_fields=['estimated_hours', 'scheduled_date', 'status', 'task', 'updated_at'])
+            _cascade_adjust_subsequent_revisions(revision, get_effective_today())
+           
+
         plan = task.plan
         hours_to_count = float(task.actual_hours) if task.actual_hours else float(task.estimated_hours)
         plan.completed_study_hours = float(plan.completed_study_hours or 0) + hours_to_count
@@ -512,3 +571,28 @@ def create_backlog_from_subtopics_api(request):
             'status': 'error',
             'message': str(e)
         }, status=400)
+
+@login_required
+def practice_mode_api(request):
+    """
+    Logs practice mode session - just records that user practiced.
+    """
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
+
+    try:
+        profile = request.user.profile
+    except UserProfile.DoesNotExist:
+        return JsonResponse({'status': 'error', 'message': 'Profile not found.'}, status=404)
+
+    today = get_effective_today()
+    
+    
+    plan = Plan.objects.filter(user=profile, plan_date=today).first()
+    if plan:
+        create_or_update_daily_history(profile, plan, today)
+    
+    return JsonResponse({
+        'status': 'success',
+        'message': 'Practice session logged! Keep up the great work! 🎯'
+    })

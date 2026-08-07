@@ -134,12 +134,21 @@
                     <section class="tasks-section">
                         <div class="tasks-header">
                             <div>
-                                <h2><i class="fas fa-tasks"></i> Today's Tasks</h2>
+                                <h2><i class="fas fa-tasks"></i> Today's Tasks
+                                    {% if revision_tasks_count %}
+                                    <span class="revision-count-badge" title="{{ revision_tasks_count }} revision(s) included">
+                                        <i class="fas fa-brain"></i> {{ revision_tasks_count }}
+                                    </span>
+                                    {% endif %}
+                                </h2>
                             </div>
                             <div class="dashboard-actions">
+                                <button class="btn-dashboard-action" onclick="showAddCustomTaskModal()">
+                                    <i class="fas fa-plus"></i> Add Custom Task
+                                </button>
                                 {% if has_full_plan %}
                                 <button class="btn-dashboard-action regenerate" onclick="regeneratePlan()">
-                                    <i class="fas fa-sync-alt"></i> Regenerate
+                                    <i class="fas fa-undo"></i> Regenerate
                                 </button>
                                 {% elif has_mood %}
                                 <button class="btn-dashboard-action generate-plan" onclick="generateFullPlan()">
@@ -173,24 +182,32 @@
                         </div>
 
                         {% elif has_full_plan and tasks %}
+
+                        {% if display_tasks %}
                         <div class="task-list">
-                            {% for task in tasks %}
-                            <div class="task-item {% if task.is_completed %}completed{% endif %}">
+                            {% for task in display_tasks %}
+                            <div class="task-item {% if task.is_revision_task %}revision-item{% endif %} {% if task.is_completed %}completed{% endif %}">
                                 <div class="task-content">
                                     <div class="task-header-row">
                                         <span class="task-title">{{ task.title }}</span>
+                                        {% if task.is_revision_task %}
+                                        <span class="task-badge revision">
+                                            <i class="fas fa-brain"></i> Revision
+                                        </span>
+                                        {% else %}
                                         <span class="task-badge 
-                                        {% if task.type == 'LEARN' or 'LEARN' in task.title %}learn
-                                        {% elif task.type == 'PRACTICE' or 'PRACTICE' in task.title %}practice
-                                        {% elif task.type == 'REVISE' or 'REVISE' in task.title %}revise
-                                        {% elif task.type == 'REVIEW' or 'REVIEW' in task.title %}review
+                                        {% if 'LEARN' in task.title %}learn
+                                        {% elif 'PRACTICE' in task.title %}practice
+                                        {% elif 'REVISE' in task.title %}revise
+                                        {% elif 'REVIEW' in task.title %}review
                                         {% else %}learn{% endif %}">
-                                            {% if task.type == 'LEARN' or 'LEARN' in task.title %}Learn
-                                            {% elif task.type == 'PRACTICE' or 'PRACTICE' in task.title %}Practice
-                                            {% elif task.type == 'REVISE' or 'REVISE' in task.title %}Revise
-                                            {% elif task.type == 'REVIEW' or 'REVIEW' in task.title %}Review
+                                            {% if 'LEARN' in task.title %}Learn
+                                            {% elif 'PRACTICE' in task.title %}Practice
+                                            {% elif 'REVISE' in task.title %}Revise
+                                            {% elif 'REVIEW' in task.title %}Review
                                             {% else %}Task{% endif %}
                                         </span>
+                                        {% endif %}
                                     </div>
 
                                     {% if task.description %}
@@ -214,19 +231,21 @@
                                     </button>
                                     {% else %}
                                     {% with task_id_str=task.id|stringformat:"s" %}
-                                    <button class="task-action-btn play-btn"
+                                    <button class="task-action-btn play-btn {% if task.is_revision_task %}revision-play-btn{% endif %}"
                                         onclick="window.location.href='{% url 'myapp:task' task.id %}'">
                                         <i class="fas fa-play"></i>
                                         {% if task_id_str in paused_tasks %}
                                         Resume
-                                        {% else %}
-                                        {% if task.type == 'LEARN' or 'LEARN' in task.title %}
-                                        Start Learning
-                                        {% elif task.type == 'PRACTICE' or 'PRACTICE' in task.title %}
-                                        Start Practice
-                                        {% elif task.type == 'REVISE' or 'REVISE' in task.title %}
+                                        {% elif task.is_revision_task %}
                                         Start Revision
-                                        {% elif task.type == 'REVIEW' or 'REVIEW' in task.title %}
+                                        {% else %}
+                                        {% if 'LEARN' in task.title %}
+                                        Start Learning
+                                        {% elif 'PRACTICE' in task.title %}
+                                        Start Practice
+                                        {% elif 'REVISE' in task.title %}
+                                        Start Revision
+                                        {% elif 'REVIEW' in task.title %}
                                         Start Review
                                         {% else %}
                                         Start
@@ -239,7 +258,16 @@
                             </div>
                             {% endfor %}
                         </div>
-                        
+                        {% endif %}
+
+                        {% if not display_tasks %}
+                        <div class="empty-tasks">
+                            <i class="fas fa-calendar-day"></i>
+                            <h3>No Tasks for Today</h3>
+                            <p>Click "Generate Plan" to create your tasks for today.</p>
+                        </div>
+                        {% endif %}
+
                         {% elif has_full_plan and total_tasks > 0 and completed_tasks == total_tasks %}
                         <div class="empty-tasks">
                             <i class="fas fa-check-circle" style="color: #4CAF50; font-size: 3rem;"></i>
@@ -300,12 +328,12 @@
                                 <span class="btn-label">Leaderboard</span>
                             </a>
                             <button class="quick-access-btn" onclick="regeneratePlan()">
-                                <i class="fas fa-sync-alt"></i>
+                                <i class="fas fa-undo"></i>
                                 <span class="btn-label">Regenerate</span>
                             </button>
-                            <a href="#" class="quick-access-btn">
-                                <i class="fas fa-question-circle"></i>
-                                <span class="btn-label">Help</span>
+                            <a href="{% url 'users:revisions' %}" class="quick-access-btn">
+                                <i class="fas fa-sync-alt"></i>
+                                <span class="btn-label">Revision</span>
                             </a>
                         </div>
                     </div>
@@ -509,11 +537,28 @@
                     <i class="fas fa-times"></i> Cancel
                 </button>
                 <button class="btn btn-primary" id="confirmRegenerateBtn" onclick="confirmRegenerate()">
-                    <i class="fas fa-sync-alt"></i> Regenerate Plan
+                    <i class="fas fa-undo"></i> Regenerate Plan
                 </button>
             </div>
         </div>
     </div>
+    <div class="modal-overlay" id="extraRevisionModal">
+    <div class="modal-box extra-revision-modal">
+        <div class="modal-icon">🧠</div>
+        <div class="modal-title">Want to get ahead?</div>
+        <div class="modal-message" id="extraRevisionFitMessage">
+            You've finished everything for today! You have <strong id="extraRevisionHoursLeft">--</strong>h left before your day resets.
+            Want to pull in <strong id="extraRevisionChapterName">--</strong> (<span id="extraRevisionSubjectName">--</span>) — <span id="extraRevisionNumber">--</span> — early?
+            It needs about <strong id="extraRevisionHoursNeeded">--</strong>h.
+        </div>
+        <div class="modal-actions" id="extraRevisionActions">
+            <button class="btn btn-secondary" onclick="declineExtraRevision()">No thanks</button>
+            <button class="btn btn-primary" id="confirmExtraRevisionBtn" onclick="confirmAddExtraRevision()">
+                <i class="fas fa-plus-circle"></i> Yes, add it
+            </button>
+        </div>
+    </div>
+</div>
     <div class="modal-overlay" id="logoutModal">
         <div class="modal-box">
             <div class="modal-icon"></div>
@@ -541,740 +586,174 @@
             </div>
         </div>
     </div>
+
+    <div class="modal-overlay" id="practiceModeModal">
+        <div class="modal-box practice-modal">
+            <div class="modal-icon">🎯</div>
+            <div class="modal-title">All Done! Time to Rest 🎉</div>
+            <div class="modal-message">
+                <p style="font-size: 1.1rem; margin-bottom: 1rem;">
+                    You've completed all your tasks and revisions for today!
+                </p>
+                <div class="practice-stats">
+                    <div class="practice-stat">
+                        <span class="stat-icon">✅</span>
+                        <span class="stat-text">All tasks completed</span>
+                    </div>
+                    <div class="practice-stat">
+                        <span class="stat-icon">🧠</span>
+                        <span class="stat-text">All revisions done</span>
+                    </div>
+                    <div class="practice-stat">
+                        <span class="stat-icon">💪</span>
+                        <span class="stat-text">Amazing consistency!</span>
+                    </div>
+                </div>
+                <div class="practice-tip" style="margin-top: 1rem; padding: 1rem; background: rgba(108, 99, 255, 0.05); border-radius: 8px; border-left: 3px solid var(--primary);">
+                    <p style="color: var(--gray-light); font-size: 0.9rem;">
+                        <i class="fas fa-lightbulb" style="color: #FFD700; margin-right: 0.5rem;"></i>
+                        Take a well-deserved break! Your brain needs time to consolidate what you've learned.
+                        <br><span style="color: var(--gray); font-size: 0.8rem;">Reduce screen time, stretch, or go for a walk.</span>
+                    </p>
+                </div>
+                <div class="practice-timer" id="practiceTimer" style="margin-top: 1rem; text-align: center;">
+                    <span style="font-size: 0.8rem; color: var(--gray);">Continue to practice in</span>
+                    <div style="font-size: 2rem; font-weight: 800; color: var(--primary);" id="practiceCountdown">10</div>
+                    <span style="font-size: 0.7rem; color: var(--gray);">seconds</span>
+                </div>
+            </div>
+            <div class="modal-actions practice-actions" style="display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap;">
+                <button class="btn btn-secondary" onclick="closePracticeModal()">
+                    <i class="fas fa-bed"></i> Take a Break
+                </button>
+                <button class="btn btn-primary" id="practiceModeBtn" onclick="startPracticeMode()">
+                    <i class="fas fa-graduation-cap"></i> Go to Practice
+                </button>
+            </div>
+        </div>
+    </div>
+<div class="modal-overlay" id="customTaskModal">
+    <div class="modal-box">
+        <div class="modal-icon">📝</div>
+        <div class="modal-title">Add Custom Task</div>
+        <div class="modal-message">Add your own Learning, Practice, or Revision task.</div>
+        <form id="customTaskForm" onsubmit="return false;">
+            <div style="text-align:left; margin-bottom: 0.75rem;">
+                <label style="font-size:0.85rem; color: var(--gray);">Task Type</label>
+                <select id="customTaskType" style="width:100%; padding:0.5rem; margin-top:0.25rem;">
+                    <option value="LEARN">Learning</option>
+                    <option value="PRACTICE">Practice</option>
+                    <option value="REVISE">Revision</option>
+                </select>
+            </div>
+            <div style="text-align:left; margin-bottom: 0.75rem;">
+    <label style="font-size:0.85rem; color: var(--gray);">Subject</label>
+    <select id="customTaskSubject" style="width:100%; padding:0.5rem; margin-top:0.25rem;" onchange="onCustomTaskSubjectChanged()">
+        <option value="">-- Loading subjects... --</option>
+    </select>
+</div>
+<div style="text-align:left; margin-bottom: 0.75rem; position: relative;">
+    <label style="font-size:0.85rem; color: var(--gray);">Chapter (optional)</label>
+    <input type="text" id="customTaskChapter" placeholder="Select a subject first, then type to search"
+        style="width:100%; padding:0.5rem; margin-top:0.25rem;" autocomplete="off"
+        oninput="onCustomTaskChapterInput()" disabled>
+    <div id="chapterSuggestions" class="chapter-suggestions-dropdown"></div>
+</div>
+            <div style="text-align:left; margin-bottom: 0.75rem;">
+                <label style="font-size:0.85rem; color: var(--gray);">Estimated Hours</label>
+                <input type="number" id="customTaskHours" step="0.5" min="0.5" placeholder="e.g. 1.5" style="width:100%; padding:0.5rem; margin-top:0.25rem;">
+            </div>
+        </form>
+        <div class="modal-actions">
+            <button class="btn btn-secondary" onclick="closeCustomTaskModal()">Cancel</button>
+            <button class="btn btn-primary" onclick="proceedToPlacementModal()">
+                <i class="fas fa-arrow-right"></i> Next
+            </button>
+        </div>
+    </div>
+</div>
+<div class="modal-overlay" id="customTaskPlacementModal">
+    <div class="modal-box">
+        <div class="modal-icon">📌</div>
+        <div class="modal-title">Add to today's plan</div>
+        <div class="modal-message">Do you want to add extra time, or replace an existing task?</div>
+
+        <div class="confirmation-options">
+            <div class="option-card" id="placementAddCard" onclick="selectPlacementMode('add')">
+                <div class="option-icon">➕</div>
+                <div class="option-content">
+                    <h4>Add extra time</h4>
+                    <p>Adds this task on top of today's plan and increases your total hours.</p>
+                </div>
+                <div class="option-radio"><div class="radio-circle"></div></div>
+            </div>
+            <div class="option-card" id="placementReplaceCard" onclick="selectPlacementMode('replace')">
+                <div class="option-icon">🔁</div>
+                <div class="option-content">
+                    <h4>Replace a task</h4>
+                    <p>Swaps this task in for one already in today's plan — total hours stay the same.</p>
+                </div>
+                <div class="option-radio"><div class="radio-circle"></div></div>
+            </div>
+        </div>
+
+        <div id="replaceTaskSection" style="display:none; text-align:left; margin-top:1rem;">
+            <label style="font-size:0.85rem; color: var(--gray);">Which task should it replace?</label>
+            <select id="replaceTaskSelect" style="width:100%; padding:0.5rem; margin-top:0.25rem;" onchange="onReplaceTaskChosen()">
+                <option value="">-- select task --</option>
+                {% for task in display_tasks %}
+                {% if not task.is_completed %}
+                <option value="{{ task.id }}">{{ task.title }} ({{ task.estimated_hours }}h)</option>
+                {% endif %}
+                {% endfor %}
+            </select>
+
+            <div id="replaceActionSection" style="display:none; margin-top:1rem;">
+                <label style="font-size:0.85rem; color: var(--gray);">What should happen to the replaced task?</label>
+                <div class="confirmation-options" style="margin-top:0.5rem;">
+                    <div class="option-card" id="replaceBacklogCard" onclick="selectReplaceAction('backlog')">
+                        <div class="option-icon">🗂️</div>
+                        <div class="option-content">
+                            <h4>Move to Backlog</h4>
+                            <p>Keep it as a pending item to revisit later.</p>
+                        </div>
+                        <div class="option-radio"><div class="radio-circle"></div></div>
+                    </div>
+                    <div class="option-card" id="replaceDeleteCard" onclick="selectReplaceAction('delete')">
+                        <div class="option-icon">🗑️</div>
+                        <div class="option-content">
+                            <h4>Delete Permanently</h4>
+                            <p>Remove it entirely — no backlog record.</p>
+                        </div>
+                        <div class="option-radio"><div class="radio-circle"></div></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="modal-actions" style="margin-top:1.5rem;">
+            <button class="btn btn-secondary" onclick="closePlacementModal()">Back</button>
+            <button class="btn btn-primary" id="confirmCustomTaskBtn" onclick="submitCustomTask()" disabled>
+                <i class="fas fa-check"></i> Add Task
+            </button>
+        </div>
+    </div>
+</div>
+
     <div id="toastContainer"></div>
     <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
 
     <script>
-        function showLogoutModal() {
-            document.getElementById('logoutModal').style.display = 'flex';
-        }
-
-        function closeLogoutModal() {
-            document.getElementById('logoutModal').style.display = 'none';
-        }
-
-        function confirmLogout() {
-            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
-            const form = document.createElement('form');
-            form.method = 'POST';
-            form.action = '/logout/';
-            const csrfInput = document.createElement('input');
-            csrfInput.type = 'hidden';
-            csrfInput.name = 'csrfmiddlewaretoken';
-            csrfInput.value = csrfToken;
-            form.appendChild(csrfInput);
-            document.body.appendChild(form);
-            form.submit();
-        }
-
-        document.getElementById('logoutModal').addEventListener('click', function (e) {
-            if (e.target === this) closeLogoutModal();
-        });
-
-        function closeCelebrationModal() {
-            document.getElementById('celebrationModal').style.display = 'none';
-            const container = document.getElementById('confettiContainer');
-            if (container) {
-                container.innerHTML = '';
-            }
-            const today = new Date().toDateString();
-            sessionStorage.setItem('celebrationShown_' + {{ user.id }}, today);
-        }
-
-        function createConfetti() {
-            const container = document.getElementById('confettiContainer');
-            if (!container) return;
-
-            const colors = ['#FFD700', '#FF6B6B', '#4CAF50', '#6C63FF', '#FFA94D', '#FF6584', '#00D4FF'];
-            const shapes = ['■', '●', '▲', '★', '♦', '♥'];
-
-            for (let i = 0; i < 40; i++) {
-                const confetti = document.createElement('div');
-                confetti.className = 'confetti';
-                confetti.textContent = shapes[Math.floor(Math.random() * shapes.length)];
-                confetti.style.left = Math.random() * 100 + '%';
-                confetti.style.color = colors[Math.floor(Math.random() * colors.length)];
-                confetti.style.fontSize = (Math.random() * 12 + 8) + 'px';
-                confetti.style.animationDuration = (Math.random() * 3 + 2) + 's';
-                confetti.style.animationDelay = (Math.random() * 2) + 's';
-                container.appendChild(confetti);
-            }
-        }
-
-        document.getElementById('celebrationModal').addEventListener('click', function (e) {
-            if (e.target === this) closeCelebrationModal();
-        });
-
-        function showToast(message, type = 'info') {
-            const container = document.getElementById('toastContainer');
-            const toast = document.createElement('div');
-
-            const colors = {
-                success: '#4CAF50',
-                error: '#FF6B6B',
-                warning: '#FFA94D',
-                info: '#6C63FF'
-            };
-
-            toast.style.cssText = `
-                background: ${colors[type] || colors.info};
-                color: white;
-                padding: 0.75rem 1.5rem;
-                border-radius: 8px;
-                margin-top: 0.5rem;
-                font-size: 0.9rem;
-                font-weight: 500;
-                box-shadow: 0 10px 40px rgba(0,0,0,0.3);
-                animation: slideIn 0.3s ease;
-                width: fit-content;
-                max-width: 90%;
-            `;
-
-            toast.textContent = message;
-            container.appendChild(toast);
-
-            setTimeout(() => {
-                toast.style.opacity = '0';
-                toast.style.transform = 'translateY(20px) scale(0.95)';
-                toast.style.transition = 'all 0.3s ease';
-                setTimeout(() => toast.remove(), 300);
-            }, 3000);
-        }
-
-        let loaderInterval = null;
-
-        function showLoader() {
-            const overlay = document.getElementById('loaderOverlay');
-            overlay.style.display = 'flex';
-            let progress = 0;
-            loaderInterval = setInterval(() => {
-                progress += Math.random() * 10;
-                if (progress > 90) {
-                    clearInterval(loaderInterval);
-                    progress = 90;
-                }
-                document.getElementById('loaderProgress').style.width = progress + '%';
-            }, 500);
-            return loaderInterval;
-        }
-
-        function updateLoaderProgress(percent) {
-            const progressBar = document.getElementById('loaderProgress');
-            if (progressBar) {
-                progressBar.style.width = Math.min(percent, 95) + '%';
-            }
-        }
-
-        function hideLoader() {
-            const overlay = document.getElementById('loaderOverlay');
-            const progressBar = document.getElementById('loaderProgress');
-            if (loaderInterval) {
-                clearInterval(loaderInterval);
-                loaderInterval = null;
-            }
-            if (progressBar) {
-                progressBar.style.width = '100%';
-            }
-            setTimeout(() => {
-                overlay.style.display = 'none';
-                if (progressBar) {
-                    progressBar.style.width = '0%';
-                }
-            }, 500);
-        }
-
-        let selectedMoodData = {
-            mood: null,
-            baseHours: null,
-            adjustedHours: null,
-            moodDisplay: null,
-            moodEmoji: null,
-            choice: null
-        };
-
-        function showMoodModal() {
-            const modal = document.getElementById('moodModal');
-            if (modal) {
-                modal.style.display = 'flex';
-                modal.classList.add('active');
-            }
-        }
-
-        function closeMoodModal() {
-            const modal = document.getElementById('moodModal');
-            if (modal) {
-                modal.style.display = 'none';
-                modal.classList.remove('active');
-            }
-        }
-
-        function selectMood(element) {
-            document.querySelectorAll('.mood-option').forEach(el => {
-                el.classList.remove('selected');
-            });
-            element.classList.add('selected');
-            const value = element.dataset.value;
-            document.getElementById('selected_mood').value = value;
-            document.getElementById('saveMoodBtn').disabled = false;
-        }
-
-        function submitMood(event) {
-            event.preventDefault();
-            const mood = document.getElementById('selected_mood').value;
-            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
-
-            if (!mood) {
-                showToast('Please select your energy!', 'warning');
-                return;
-            }
-
-            const btn = document.getElementById('saveMoodBtn');
-            const originalText = btn.innerHTML;
-            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Calculating...';
-            btn.disabled = true;
-
-            fetch('/plans/calculate-hours/', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': csrfToken
-                },
-                body: JSON.stringify({
-                    mood: mood,
-                    energy_level: 3
-                })
-            })
-                .then(response => response.json())
-                .then(data => {
-                    if (data.status === 'success') {
-                        if (mood === 'NEUTRAL') {
-                            saveMoodAndGeneratePlan(
-                                mood,
-                                data.base_hours,
-                                csrfToken,
-                                btn,
-                                originalText,
-                                data.adjusted_hours,
-                                data.is_capped,
-                                data.cap_reason
-                            );
-                        } else {
-                            selectedMoodData = {
-                                mood: mood,
-                                baseHours: data.base_hours,
-                                adjustedHours: data.adjusted_hours,
-                                originalAdjustedHours: data.original_adjusted_hours,
-                                hoursLeft: data.hours_left,
-                                isCapped: data.is_capped,
-                                capReason: data.cap_reason,
-                                moodDisplay: data.mood_display,
-                                moodEmoji: data.mood_emoji,
-                                choice: null
-                            };
-                            closeMoodModal();
-                            showMoodConfirmation();
-                            btn.innerHTML = originalText;
-                            btn.disabled = false;
-                        }
-                    } else {
-                        showToast('❌ ' + (data.message || 'Something went wrong'), 'error');
-                        btn.innerHTML = originalText;
-                        btn.disabled = false;
-                    }
-                })
-                .catch(error => {
-                    console.error('Fetch error:', error);
-                    showToast('❌ Network error. Please try again.', 'error');
-                    btn.innerHTML = originalText;
-                    btn.disabled = false;
-                });
-        }
-
-        function saveMoodAndGeneratePlan(mood, baseHours, csrfToken, btn, originalText, adjustedHours, isCapped, capReason) {
-            showLoader();
-
-            fetch('/plans/save-mood/', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': csrfToken
-                },
-                body: JSON.stringify({
-                    mood: mood,
-                    energy_level: 3,
-                    choice: 'keep',
-                    adjusted_hours: adjustedHours || baseHours,
-                    base_hours: baseHours,
-                    is_capped: isCapped || false,
-                    cap_reason: capReason || ''
-                })
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.status === 'success') {
-                    updateLoaderProgress(30);
-                    closeMoodModal();
-                    return fetch('/plans/generate/', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-CSRFToken': csrfToken
-                        },
-                        body: JSON.stringify({ use_saved_mood: true })
-                    });
-                } else {
-                    hideLoader();
-                    showToast('❌ ' + data.message, 'error');
-                    btn.innerHTML = originalText;
-                    btn.disabled = false;
-                    throw new Error('Save failed');
-                }
-            })
-            .then(response => response.json())
-            .then(data => {
-                updateLoaderProgress(80);
-                
-                if (data.generating) {
-                    updateLoaderProgress(100);
-                    
-                    setTimeout(() => {
-                        hideLoader();
-                        window.location.reload();
-                        // showToast('⏳ Your plan is being generated in the background. You will be notified when it\'s ready!', 'info');
-                    }, 800);
-                    
-                } else if (data.status === 'success' || data.is_complete) {
-                    updateLoaderProgress(100);
-                    setTimeout(() => {
-                        hideLoader();
-                        window.location.reload();
-                    }, 800);
-                    
-                } else {
-                    hideLoader();
-                    showToast('❌ ' + (data.message || 'Something went wrong'), 'error');
-                    btn.innerHTML = originalText;
-                    btn.disabled = false;
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                hideLoader();
-                if (error.message !== 'Save failed') {
-                    showToast('❌ Something went wrong.', 'error');
-                    btn.innerHTML = originalText;
-                    btn.disabled = false;
-                }
-            });
-        }
-
-        function showMoodConfirmation() {
-            const data = selectedMoodData;
-
-            function setText(id, value) {
-                const el = document.getElementById(id);
-                if (el) el.textContent = value;
-            }
-
-            function setHTML(id, value) {
-                const el = document.getElementById(id);
-                if (el) el.innerHTML = value;
-            }
-
-            setText('confirmMoodEmoji', data.moodEmoji);
-            setText('confirmMoodLabel', data.moodDisplay);
-            setText('confirmBaseHours', data.baseHours.toFixed(1));
-            setText('confirmAdjustedHours', data.adjustedHours.toFixed(1));
-            setText('optionAdjustTitle', data.adjustedHours > data.baseHours ? 'Increase Study Hours 📈' : 'Reduce Study Hours 📉');
-            setHTML('optionAdjustDesc', `Study <strong>${data.adjustedHours.toFixed(1)}</strong> hours today`);
-            setText('optionAdjustHours', data.adjustedHours.toFixed(1));
-            setText('optionKeepTitle', 'Keep Same Hours ⚖️');
-            setHTML('optionKeepDesc', `Study <strong>${data.baseHours.toFixed(1)}</strong> hours with ${data.adjustedHours > data.baseHours ? 'lighter' : 'normal'} sessions`);
-            setText('optionKeepHours', data.baseHours.toFixed(1));
-
-            let message = '';
-            if (data.adjustedHours > data.baseHours) {
-                message = `You're feeling <strong>${data.moodDisplay}</strong>! We recommend increasing your study time to make the most of your energy. 🚀`;
-            } else if (data.adjustedHours < data.baseHours) {
-                message = `You're feeling <strong>${data.moodDisplay}</strong>. You can reduce your study hours or keep the same time with lighter sessions. 💪`;
-            } else {
-                message = `You're feeling <strong>${data.moodDisplay}</strong>. Your study hours remain the same.`;
-            }
-            setHTML('confirmMoodMessage', message);
-
-            document.querySelectorAll('.option-card').forEach(el => el.classList.remove('selected'));
-            const confirmBtn = document.getElementById('confirmChoiceBtn');
-            if (confirmBtn) confirmBtn.disabled = true;
-
-            const modal = document.getElementById('moodConfirmationModal');
-            if (modal) modal.style.display = 'flex';
-        }
-
-        function closeMoodConfirmation() {
-            document.getElementById('moodConfirmationModal').style.display = 'none';
-            selectedMoodData.choice = null;
-            document.querySelectorAll('.option-card').forEach(el => el.classList.remove('selected'));
-            document.getElementById('confirmChoiceBtn').disabled = true;
-        }
-
-        function confirmMoodChoice(choice) {
-            document.querySelectorAll('.option-card').forEach(el => el.classList.remove('selected'));
-            const cards = document.querySelectorAll('.option-card');
-            if (choice === 'adjust') {
-                cards[0].classList.add('selected');
-            } else {
-                cards[1].classList.add('selected');
-            }
-            selectedMoodData.choice = choice;
-            document.getElementById('confirmChoiceBtn').disabled = false;
-        }
-
-        function submitMoodChoice() {
-            if (!selectedMoodData.choice) {
-                showToast('Please select an option.', 'warning');
-                return;
-            }
-
-            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
-            const btn = document.getElementById('confirmChoiceBtn');
-            const originalText = btn.innerHTML;
-            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
-            btn.disabled = true;
-
-            showLoader();
-
-            fetch('/plans/save-mood/', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': csrfToken
-                },
-                body: JSON.stringify({
-                    mood: selectedMoodData.mood,
-                    energy_level: 3,
-                    choice: selectedMoodData.choice,
-                    adjusted_hours: selectedMoodData.adjustedHours,
-                    base_hours: selectedMoodData.baseHours,
-                    is_capped: selectedMoodData.isCapped || false,
-                    cap_reason: selectedMoodData.capReason || ''
-                })
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.status === 'success') {
-                    updateLoaderProgress(30);
-                    closeMoodConfirmation();
-                    return fetch('/plans/generate/', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-CSRFToken': csrfToken
-                        },
-                        body: JSON.stringify({ use_saved_mood: true })
-                    });
-                } else {
-                    hideLoader();
-                    showToast('❌ ' + data.message, 'error');
-                    btn.innerHTML = originalText;
-                    btn.disabled = false;
-                    throw new Error('Save failed');
-                }
-            })
-            .then(response => response.json())
-            .then(data => {
-                updateLoaderProgress(80);
-                
-                if (data.generating) {
-                    updateLoaderProgress(100);
-                    
-                    setTimeout(() => {
-                        hideLoader();
-                        window.location.reload();
-                        // showToast('⏳ Your plan is being generated in the background. You will be notified when it\'s ready!', 'info');
-                    }, 3000);
-                    
-                } else if (data.status === 'success' || data.is_complete) {
-                    updateLoaderProgress(100);
-                    setTimeout(() => {
-                        hideLoader();
-                        window.location.reload();
-                    }, 800);
-                    
-                } else {
-                    hideLoader();
-                    showToast('❌ ' + (data.message || 'Something went wrong'), 'error');
-                    btn.innerHTML = originalText;
-                    btn.disabled = false;
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                hideLoader();
-                if (error.message !== 'Save failed') {
-                    showToast('❌ Something went wrong.', 'error');
-                    btn.innerHTML = originalText;
-                    btn.disabled = false;
-                }
-            });
-        }
-
-        function generateFullPlan() {
-            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
-            showLoader();
-
-            fetch('/plans/generate/', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': csrfToken
-                },
-                body: JSON.stringify({ use_saved_mood: true })
-            })
-            .then(response => response.json())
-            .then(data => {
-                updateLoaderProgress(80);
-                
-                if (data.generating) {
-                    updateLoaderProgress(100);
-                    
-                    setTimeout(() => {
-                        hideLoader();
-                        window.location.reload();
-                        // showToast('⏳ Your plan is being generated in the background. You will be notified when it\'s ready!', 'info');
-                    }, 800);
-                    
-                } else if (data.status === 'success') {
-                    updateLoaderProgress(100);
-                    setTimeout(() => {
-                        hideLoader();
-                        window.location.reload();
-                    }, 800);
-                    
-                } else if (data.is_complete) {
-                    updateLoaderProgress(100);
-                    setTimeout(() => {
-                        hideLoader();
-                        window.location.reload();
-                    }, 800);
-                    
-                } else {
-                    hideLoader();
-                    showToast('❌ ' + (data.message || 'Something went wrong'), 'error');
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                hideLoader();
-                showToast('❌ Something went wrong. Please try again.', 'error');
-            });
-        }
-        let selectedRegenerateReasonType = 'GENERAL';
-        let selectedRegenerateReasonNote = '';
-
-        function regeneratePlan() {
-            const modal = document.getElementById('regenerateModal');
-            if (modal) {
-                modal.style.display = 'flex';
-                selectedRegenerateReasonType = 'GENERAL';
-                selectedRegenerateReasonNote = '';
-                document.querySelectorAll('input[name="regen_reason"]').forEach(el => el.checked = false);
-                document.querySelectorAll('.reason-radio-option').forEach(el => el.classList.remove('selected'));
-            }
-        }
-
-        function closeRegenerateModal() {
-            document.getElementById('regenerateModal').style.display = 'none';
-        }
-
-        function selectRegenerateReason(type, inputEl) {
-            document.querySelectorAll('.reason-radio-option').forEach(el => el.classList.remove('selected'));
-            if (inputEl) {
-                inputEl.closest('.reason-radio-option').classList.add('selected');
-            }
-            selectedRegenerateReasonType = type;
-        }
-
-        function confirmRegenerate() {
-            if (selectedRegenerateReasonType === 'CHANGE_ENERGY') {
-                closeRegenerateModal();
-                showMoodModal();
-                return;
-            }
-
-            showLoader();
-
-            const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
-
-            const requestBody = {
-                reason_type: selectedRegenerateReasonType,
-                reason: selectedRegenerateReasonNote || ''
-            };
-
-            fetch('/plans/regenerate/', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': csrfToken
-                },
-                body: JSON.stringify(requestBody)
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.generating) {
-                    closeRegenerateModal();
-                    showToast('⏳ Plan regeneration started in background. You will be notified when ready!', 'info');
-                    
-                    setTimeout(() => {
-                        hideLoader();
-                    }, 3000);
-                    
-                } else if (data.status === 'success') {
-                    hideLoader();
-                    showToast('✅ Plan regenerated successfully!', 'success');
-                    closeRegenerateModal();
-                    setTimeout(() => window.location.reload(), 800);
-                    
-                } else {
-                    hideLoader();
-                    showToast('❌ ' + (data.message || 'Something went wrong'), 'error');
-                }
-            })
-            .catch(error => {
-                hideLoader();
-                console.error('Error:', error);
-                showToast('❌ Something went wrong. Please try again.', 'error');
-            });
-        }
-
-        document.addEventListener('keydown', function (e) {
-            if (e.key === 'Escape') {
-                closeMoodModal();
-                closeMoodConfirmation();
-                closeRegenerateModal();
-                closeLogoutModal();
-                closeCelebrationModal();
-            }
-        });
-
-        document.getElementById('moodModal').addEventListener('click', function (e) {
-            if (e.target === this) {
-                closeMoodModal();
-            }
-        });
-
-        document.getElementById('moodConfirmationModal').addEventListener('click', function (e) {
-            if (e.target === this) closeMoodConfirmation();
-        });
-
-        document.getElementById('regenerateModal').addEventListener('click', function (e) {
-            if (e.target === this) closeRegenerateModal();
-        });
-
-        document.addEventListener('DOMContentLoaded', function () {
-            const hasFullPlan = {{has_full_plan| yesno:"true,false"}};
-            const totalTasks = {{ total_tasks }};
-            const completedTasks = {{ completed_tasks }};
-
-            if (hasFullPlan && totalTasks > 0 && completedTasks === totalTasks) {
-                const today = new Date().toDateString();
-                const lastShown = sessionStorage.getItem('celebrationShown_' + {{ user.id }});
-
-                if (lastShown !== today) {
-                    setTimeout(function () {
-                        const modal = document.getElementById('celebrationModal');
-                        if (modal) {
-                            modal.style.display = 'flex';
-                            createConfetti();
-                        }
-                    }, 800);
-                }
-            }
-
-            const hasMood = {{has_mood| yesno:"true,false"}};
-            if (!hasMood && !hasFullPlan) {
-                setTimeout(function () {
-                    showMoodModal();
-                }, 500);
-            }
-        });
-
-        console.log('%c🚀 MyApp - Dashboard', 'font-size: 20px; font-weight: bold; color: #6C63FF;');
-        console.log('%cWelcome to your dashboard!', 'font-size: 14px; color: #6B6B8A;');
-        {% if user.is_authenticated %}
-        (function() {
-            let toastShown = false;
-            let pollInterval = null;
-            let stopPolling = false;
-
-            function pollPlanStatus() {
-                if (stopPolling) {
-                    if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
-                    return;
-                }
-
-                fetch('/api/plan-generation-status/', { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-                .then(response => response.json())
-                .then(data => {
-                    const notifiedKey = 'planNotified_' + data.plan_id;
-
-                    if (data.generation_status === 'IDLE') {
-                        stopPolling = true;
-                        if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
-                        return;
-                    }
-
-                    if (data.generation_status === 'GENERATING') {
-                        return; // keep polling
-                    }
-
-                    if (data.generation_status === 'COMPLETED') {
-                        const alreadyNotified = sessionStorage.getItem(notifiedKey);
-                        if (data.show_toast && data.message && !toastShown && !alreadyNotified) {
-                            toastShown = true;
-                            sessionStorage.setItem(notifiedKey, '1');
-                            showToast(data.message, 'success');
-                            setTimeout(function() {
-                                window.location.reload();
-                            }, 3000);
-                        }
-                        stopPolling = true;
-                        if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
-                        return;
-                    }
-
-                    if (data.generation_status === 'FAILED') {
-                        if (!toastShown) {
-                            toastShown = true;
-                            showToast('❌ Plan generation failed. Please try again.', 'error');
-                        }
-                        stopPolling = true;
-                        if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
-                    }
-                })
-                .catch(error => console.error('Plan status poll error:', error));
-            }
-
-            
-            document.addEventListener('DOMContentLoaded', function() {
-                pollInterval = setInterval(pollPlanStatus, 8000);
-                setTimeout(pollPlanStatus, 1000);
-            });
-
-            window.addEventListener('beforeunload', function() {
-                if (pollInterval) {
-                    clearInterval(pollInterval);
-                    pollInterval = null;
-                }
-            });
-
-            
-            document.addEventListener('visibilitychange', function() {
-                if (!document.hidden && !stopPolling) {
-                    pollPlanStatus();
-                }
-            });
-        })();
-        {% endif %}
-    </script>
+window.DashboardConfig = {
+    hasFullPlan: {{ has_full_plan|yesno:"true,false" }},
+    hasMood: {{ has_mood|yesno:"true,false" }},
+    totalTasks: {{ total_tasks }},
+    completedTasks: {{ completed_tasks }},
+    userId: {{ user.id }},
+    isAuthenticated: {{ user.is_authenticated|yesno:"true,false" }},
+    allDoneToday: {{ all_done_today|yesno:"true,false" }}  <!-- ← ADD THIS -->
+};
+</script>
+<script src="{% static 'js/dashboard.js' %}"></script>
 </body>
 </html>
