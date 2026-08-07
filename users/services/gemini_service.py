@@ -42,7 +42,6 @@ class GeminiPlanGenerator:
     synthetic "REVISE: Quick Recap" fallback task, since a real revision
     is already covering that need today.
     """
-
     REGEN_REASON_GUIDANCE = {
         'TOO_HEAVY': "The student regenerated because the previous plan felt too heavy. Reduce density: fewer tasks, lean toward EASY/MEDIUM difficulty and the LOWER end of the TIME REALISM ranges below. Keep total hours the same, just make it more executable.",
         'TOO_LIGHT': "The student regenerated because the previous plan felt too light. Increase depth: lean toward HARD difficulty and the UPPER end of the TIME REALISM ranges below, add more sub-topics per task, avoid padding with REVIEW tasks.",
@@ -505,14 +504,7 @@ Go chapter-wise, as deep as {days_left} days allow. For "Not Started"/"Partial" 
                 "is_backlog": False,
             })
             subjects_in_plan.add(maths_subject_name)
-
-        
-        # Skip the synthetic "REVISE: Quick Recap" fallback entirely on
-        # days that already have real spaced-repetition revision tasks
-        # (has_scheduled_revisions=True) - those already cover the
-        # "bring back a stalled subject via revision" need, and stacking
-        # a second, generic revise task on top would be redundant and
-        # eat into the AI's already-reduced hour budget for no benefit.
+            
         if len(subjects_in_plan) < 2 and len(all_subjects) > 1 and not has_scheduled_revisions:
             preferred = self._weakest_subject(
                 subject_snapshot, exclude=subjects_in_plan | yesterday_subjects

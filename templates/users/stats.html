@@ -505,9 +505,7 @@
         console.log('%c📊 MyApp - Stats', 'font-size: 20px; font-weight: bold; color: #6C63FF;');
         console.log('%cTrack your study journey!', 'font-size: 14px; color: #6B6B8A;');
     </script>
-   <!-- ============================================================
-     PLAN GENERATION STATUS POLLER - Stops when plan is ready
-     ============================================================ -->
+   
 {% if user.is_authenticated %}
 <script>
 (function() {
@@ -562,7 +560,6 @@
     }
 
     function pollPlanStatus() {
-        // ✅ Stop polling if flag is set
         if (stopPolling) {
             if (pollInterval) {
                 clearInterval(pollInterval);
@@ -584,7 +581,6 @@
         .then(data => {
             console.log('📊 Plan status response:', data);
             
-            // ✅ STOP POLLING if plan is IDLE (no plan exists)
             if (data.generation_status === 'IDLE') {
                 console.log('✅ No plan in progress, stopping polling');
                 stopPolling = true;
@@ -595,22 +591,18 @@
                 return;
             }
 
-            // If plan is generating, keep polling
             if (data.generation_status === 'GENERATING') {
                 planGenerating = true;
                 console.log('⏳ Plan is generating... waiting for completion');
                 return;
             }
             
-            // ✅ PLAN IS COMPLETED
             if (data.generation_status === 'COMPLETED') {
-                // If toast not shown yet and should be shown
                 if (data.show_toast && data.message && !toastShown) {
                     toastShown = true;
                     console.log('🎉 Plan completed! Showing toast...');
                     showToastGlobal(data.message, 'success');
                     
-                    // ✅ Stop polling after toast is shown
                     stopPolling = true;
                     if (pollInterval) {
                         clearInterval(pollInterval);
@@ -618,7 +610,6 @@
                     }
                     console.log('✅ Poller stopped (toast shown)');
                     
-                    // Reload page after user sees the toast
                     setTimeout(function() {
                         const currentPath = window.location.pathname;
                         if (currentPath.includes('/dashboard/') || 
@@ -631,7 +622,6 @@
                         }
                     }, 3000);
                 } else {
-                    // ✅ Plan is completed but toast already shown - stop polling
                     console.log('✅ Plan already completed and toast shown, stopping polling');
                     stopPolling = true;
                     if (pollInterval) {
@@ -642,7 +632,6 @@
                 return;
             }
             
-            // If generation failed, show error and stop polling
             if (data.generation_status === 'FAILED') {
                 if (!toastShown) {
                     toastShown = true;
@@ -661,16 +650,12 @@
         });
     }
 
-    // ✅ Start polling when page loads
     document.addEventListener('DOMContentLoaded', function() {
         console.log('🔍 Starting plan generation status poller...');
-        // Poll every 10 seconds
         pollInterval = setInterval(pollPlanStatus, 10000);
-        // Also poll immediately on page load
         setTimeout(pollPlanStatus, 1000);
     });
 
-    // ✅ Clean up on page unload
     window.addEventListener('beforeunload', function() {
         if (pollInterval) {
             clearInterval(pollInterval);
@@ -679,7 +664,6 @@
         }
     });
 
-    // ✅ Check when page becomes visible again
     document.addEventListener('visibilitychange', function() {
         if (!document.hidden && !stopPolling) {
             console.log('👁️ Page became visible, checking plan status...');
@@ -687,7 +671,6 @@
         }
     });
 
-    // ✅ Expose functions globally
     window.showToastGlobal = showToastGlobal;
 
 })();

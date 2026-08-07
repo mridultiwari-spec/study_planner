@@ -363,7 +363,6 @@ class UserProfile(models.Model):
         }
         return COACHING_DISPLAY.get(self.coaching_name, 'Not specified')
     
-    # FIXED: Updated to handle the stored string
     def get_coaching_batch_display(self):
         """Get display value for coaching batch"""
         return self.coaching_batch or 'Not specified'
@@ -523,14 +522,7 @@ class UserChapterProgress(models.Model):
         verbose_name=_('Completed At')
     )
 
-    # ------------------------------------------------------------------
-    # SPACED-REPETITION REVISION TRACKING
-    # ------------------------------------------------------------------
-    # revision_count is a denormalized counter (0-5) so the UI can show
-    # "3/5 revisions done" without joining into ChapterRevision every
-    # time. The source of truth for *which* revisions are done/pending
-    # is still the ChapterRevision table - this is just a cheap mirror.
-    # ------------------------------------------------------------------
+ 
     revision_count = models.IntegerField(
         default=0,
         verbose_name=_('Revisions Completed'),
@@ -1401,6 +1393,13 @@ class ChapterRevision(models.Model):
     REVISION_HOURS_MIN = 0.3
     REVISION_HOURS_MAX = 2.5
 
+    REVISION_NAMES = {
+    1: 'First Revision',
+    2: 'Second Revision',
+    3: 'Third Revision',
+    4: 'Fourth Revision',
+    5: 'Mastered',
+    }
     user = models.ForeignKey(
         CustomUser,
         on_delete=models.CASCADE,
@@ -1464,6 +1463,11 @@ class ChapterRevision(models.Model):
 
     def __str__(self):
         return f"{self.user.email} - {self.chapter.name} - Revision {self.revision_number}/5 ({self.status})"
+
+    @property
+    def display_name(self):
+        """Human-readable name for revision_number, e.g. 'First Revision'."""
+        return self.REVISION_NAMES.get(self.revision_number, f"Revision {self.revision_number}")
 
     def mark_completed(self):
         """Mark this revision completed and bump the chapter's counter."""
@@ -1640,8 +1644,32 @@ def _find_next_available_revision_slot(user, candidate_date, exclude_dates=None,
     ):
         candidate_date += timedelta(days=1)
     return candidate_date
+def _cascade_adjust_subsequent_revisions(revision, effective_today):
+    """
+    After a revision's scheduled_date is pushed forward, walk its later
+    siblings (same user+chapter, higher revision_number, still PENDING)
+    and push any that now collide with or precede the updated date, so
+    Day+1/+3/+7/+14/+30 ordering never inverts.
+    """
+    later = ChapterRevision.objects.filter(
+        user=revision.user,
+        chapter=revision.chapter,
+        revision_number__gt=revision.revision_number,
+        status=RevisionStatusChoices.PENDING,
+    ).order_by('revision_number')
 
-def _get_next_upcoming_revision(user, today):
+    cursor_date = revision.scheduled_date
+    for nxt in later:
+        if nxt.scheduled_date <= cursor_date:
+            new_date = _find_next_available_revision_slot(
+                nxt.user, cursor_date + timedelta(days=1)
+            )
+            nxt.scheduled_date = new_date
+            nxt.save(update_fields=['scheduled_date', 'updated_at'])
+            cursor_date = new_date
+        else:
+            cursor_date = nxt.scheduled_date
+def _get_next_upcoming_revision(user, today, exclude_chapter_ids=None):
     """
     Single soonest still-PENDING revision scheduled strictly in the
     future (scheduled_date > today). Deliberately excludes DUE
@@ -1649,20 +1677,45 @@ def _get_next_upcoming_revision(user, today):
     _get_due_revisions() flow for today's plan, so pulling them in here
     too would double-offer the same work.
 
+    exclude_chapter_ids lets a caller (e.g. the extra-revision "pull
+    forward" flow) keep chapters already revised today out of the pool,
+    so the same chapter never gets offered twice in one day - falling
+    through to the next-soonest DIFFERENT chapter instead, or None if
+    every remaining upcoming revision belongs to a chapter already
+    covered today.
+
     `today` is passed in rather than computed here (e.g. via
     timezone.localtime().date()) so this stays consistent with
     get_effective_today()'s 4 AM cutover logic in views.py, without
     creating a models.py -> views.py import.
     """
+    qs = ChapterRevision.objects.filter(
+        user=user,
+        status=RevisionStatusChoices.PENDING,
+        scheduled_date__gt=today,
+    )
+    if exclude_chapter_ids:
+        qs = qs.exclude(chapter_id__in=exclude_chapter_ids)
     return (
-        ChapterRevision.objects.filter(
-            user=user,
-            status=RevisionStatusChoices.PENDING,
-            scheduled_date__gt=today,
-        )
-        .select_related('chapter', 'chapter__subject')
+        qs.select_related('chapter', 'chapter__subject')
         .order_by('scheduled_date', 'revision_number')
         .first()
+    )
+
+
+def _get_chapters_revised_today(user, today):
+    """
+    Chapter IDs whose revision was completed today - used to exclude
+    those chapters from the "pull an upcoming revision forward" offer,
+    so a chapter already revised today never gets suggested a second
+    time via the same-day extra-revision flow.
+    """
+    return set(
+        ChapterRevision.objects.filter(
+            user=user,
+            status=RevisionStatusChoices.COMPLETED,
+            completed_date__date=today,
+        ).values_list('chapter_id', flat=True)
     )
 
 @receiver(post_save, sender=UserChapterProgress)

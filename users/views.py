@@ -22,6 +22,7 @@ from .models import (
     BacklogPriorityChoices, BacklogStatusChoices, WeeklyLeaderboardCache,
     ChapterRevision, RevisionStatusChoices,
     _find_next_available_revision_slot, _get_next_upcoming_revision,
+    _cascade_adjust_subsequent_revisions, _get_chapters_revised_today,
 )
 from .services.gemini_service import GeminiPlanGenerator
 from .streak_utils import update_user_streak, get_streak_status, get_streak_history
@@ -283,6 +284,7 @@ def _reschedule_missed_revision(revision, effective_today):
     revision.status = RevisionStatusChoices.PENDING
     revision.task = None
     revision.save(update_fields=['scheduled_date', 'status', 'task', 'updated_at'])
+    _cascade_adjust_subsequent_revisions(revision, effective_today)
 
 def finalize_plan(profile, plan, effective_today):
     """
@@ -1430,7 +1432,6 @@ def calculate_hours_api(request):
             'is_increase': adjusted_hours > base_hours,
             'is_decrease': adjusted_hours < base_hours
         }
-        #print(f"🔍 Time check: {now.strftime('%H:%M')} | Hours left: {hours_left:.1f}h | Adjusted: {original_adjusted:.1f}h → Final: {adjusted_hours:.1f}h | Capped: {is_capped}")
         print(f"🔍 Hours left: {hours_left:.1f}h | Adjusted: {original_adjusted:.1f}h → Final: {adjusted_hours:.1f}h | Capped: {is_capped}")
 
         return JsonResponse(response_data)
@@ -1608,21 +1609,21 @@ def _get_backlog_items(profile):
         for b in backlogs
     ]
 
-
-# ======================================================================
-# SPACED-REPETITION REVISIONS - plan-generation-time helpers
-# ======================================================================
-
 def _get_due_revisions(profile, today):
     """
     Pulls whichever ChapterRevision rows are due for this user, capped
     at MAX_REVISIONS_PER_DAY and sorted so the most overdue / earliest
     revision numbers come first (Day+1 slipping matters more to the
-    forgetting curve than Day+30 slipping).
+    forgetting curve than Day+30 slipping, and revision_number=1 - i.e.
+    a chapter completed very recently - naturally sorts ahead of a
+    later-revision-number entry from an older chapter when dates tie).
 
-    Anything due but not picked up today simply stays PENDING/DUE and
-    reappears in tomorrow's call automatically - no separate
-    "carry-forward" bookkeeping needed.
+    Anything due today but bumped by the MAX_REVISIONS_PER_DAY cap is
+    NOT left to passively go stale - it's explicitly pushed to the next
+    available slot (and its own later siblings cascade-adjusted too),
+    the same way a missed/partial revision would be, so "too many due
+    the same day" always resolves to a concrete next date instead of
+    just re-competing for a slot on every later call.
     """
     due_qs = (
         ChapterRevision.objects.filter(
@@ -1631,11 +1632,24 @@ def _get_due_revisions(profile, today):
             scheduled_date__lte=today,
         )
         .select_related('chapter', 'chapter__subject')
-        .order_by('scheduled_date', 'revision_number')[:MAX_REVISIONS_PER_DAY]
+        .order_by('scheduled_date', 'revision_number')
     )
 
+    selected = list(due_qs[:MAX_REVISIONS_PER_DAY])
+    overflow = list(due_qs[MAX_REVISIONS_PER_DAY:])
+
+    for rev in overflow:
+        if rev.status != RevisionStatusChoices.PENDING:
+            continue
+        new_date = _find_next_available_revision_slot(
+            rev.user, today + timedelta(days=1)
+        )
+        rev.scheduled_date = new_date
+        rev.save(update_fields=['scheduled_date', 'updated_at'])
+        _cascade_adjust_subsequent_revisions(rev, today)
+
     due_revisions = []
-    for rev in due_qs:
+    for rev in selected:
         due_revisions.append({
             'id': rev.id,
             'chapter_id': rev.chapter_id,
@@ -1647,6 +1661,8 @@ def _get_due_revisions(profile, today):
         })
     return due_revisions
 
+def _revision_display_name(revision_number):
+    return ChapterRevision.REVISION_NAMES.get(revision_number, f"Revision {revision_number}")
 
 def _build_revision_tasks(due_revisions):
     """
@@ -1673,7 +1689,7 @@ def _build_revision_tasks(due_revisions):
             subtopic_names = ["Full chapter recap"]
 
         tasks.append({
-            'title': f"REVISION {rev['revision_number']}/5: {rev['chapter_name']}",
+            'title': f"{_revision_display_name(rev['revision_number'])}: {rev['chapter_name']}",
             'description': (
                 f"Spaced-repetition recall check for {rev['chapter_name']} "
                 f"({rev['subject_name']}). Quickly work through: "
@@ -1692,58 +1708,6 @@ def _build_revision_tasks(due_revisions):
             '_revision_id': rev['id'],
         })
     return tasks
-
-# @login_required
-# def check_extra_revision_api(request):
-#     """
-#     Read-only check, called once the frontend detects today's plan is
-#     fully complete. Never creates anything.
-#     """
-#     try:
-#         profile = request.user.profile
-#     except UserProfile.DoesNotExist:
-#         return JsonResponse({'status': 'error', 'message': 'Profile not found.'}, status=404)
-
-#     today = get_effective_today()
-#     today_plan = Plan.objects.filter(user=profile, plan_date=today).first()
-
-#     if not today_plan or not today_plan.is_full_plan:
-#         return JsonResponse({'status': 'success', 'available': False})
-
-#     total_tasks = Task.objects.filter(plan=today_plan).count()
-#     completed_tasks = Task.objects.filter(plan=today_plan, is_completed=True).count()
-#     if not (total_tasks > 0 and completed_tasks == total_tasks):
-#         return JsonResponse({'status': 'success', 'available': False})
-
-#     revision = _get_next_upcoming_revision(profile.user, today)
-#     if not revision:
-#         return JsonResponse({'status': 'success', 'available': False})
-
-#     hours_left = _get_hours_left_before_cutover()
-#     estimated_hours = float(revision.estimated_hours)
-
-#     return JsonResponse({
-#         'status': 'success',
-#         'available': True,
-#         'fits': hours_left >= estimated_hours,
-#         'hours_left': hours_left,
-#         'revision': {
-#             'id': revision.id,
-#             'chapter_name': revision.chapter.name,
-#             'subject_name': revision.chapter.subject.name,
-#             'revision_number': revision.revision_number,
-#             'estimated_hours': estimated_hours,
-#         },
-#     })
-
-
-# ======================================================================
-# users/views.py — REPLACE the existing check_extra_revision_api and
-# add_extra_revision_api functions with these two. Everything else in
-# users/views.py is unchanged.
-# ======================================================================
-
-# users/views.py - check_extra_revision_api
 
 @login_required
 def check_extra_revision_api(request):
@@ -1780,8 +1744,10 @@ def check_extra_revision_api(request):
             'message': 'You already added an extra revision today!'
         })
 
-    # Get the next upcoming revision (scheduled_date > today)
-    revision = _get_next_upcoming_revision(profile.user, today)
+    chapters_revised_today = _get_chapters_revised_today(profile.user, today)
+    revision = _get_next_upcoming_revision(
+        profile.user, today, exclude_chapter_ids=chapters_revised_today
+    )
     if not revision:
         # No upcoming revisions - show practice mode
         return JsonResponse({
@@ -1808,6 +1774,7 @@ def check_extra_revision_api(request):
                 'chapter_name': revision.chapter.name,
                 'subject_name': revision.chapter.subject.name,
                 'revision_number': revision.revision_number,
+                'display_name': _revision_display_name(revision.revision_number),
                 'estimated_hours': estimated_hours,
             },
         })
@@ -1824,6 +1791,7 @@ def check_extra_revision_api(request):
             'chapter_name': revision.chapter.name,
             'subject_name': revision.chapter.subject.name,
             'revision_number': revision.revision_number,
+            'display_name': _revision_display_name(revision.revision_number),
             'estimated_hours': estimated_hours,
             'scheduled_date': revision.scheduled_date.isoformat(),
         },
@@ -1870,7 +1838,10 @@ def add_extra_revision_api(request):
             'message': "You've already added an extra revision for today.",
         })
 
-    revision = _get_next_upcoming_revision(profile.user, today)
+    chapters_revised_today = _get_chapters_revised_today(profile.user, today)
+    revision = _get_next_upcoming_revision(
+        profile.user, today, exclude_chapter_ids=chapters_revised_today
+    )
     if not revision:
         return JsonResponse({'status': 'error', 'message': 'No upcoming revision available.'})
 
@@ -2111,7 +2082,6 @@ def _execute_plan_generation(plan_id, profile_id, regeneration_reason=None):
         plan.name = ai_response.get('plan_name', f"Study Plan - {today.strftime('%b %d, %Y')}")
         plan.save()
 
-        # Revision tasks first, then whatever Gemini planned.
         tasks_data = revision_task_dicts + ai_response.get('tasks', [])
 
         for idx, task_data in enumerate(tasks_data):
@@ -2171,9 +2141,6 @@ def _execute_plan_generation(plan_id, profile_id, regeneration_reason=None):
         plan.generation_status = 'COMPLETED'
         plan.generation_completed_at = timezone.now()
 
-        # Fold revision hours into the stored breakdown so the dashboard's
-        # existing subject-breakdown panel stays accurate without any
-        # template changes.
         if revision_task_dicts and plan.ai_response is not None:
             breakdown = plan.ai_response.setdefault('breakdown', {})
             subject_breakdown = breakdown.setdefault('subject_breakdown', {})
@@ -2414,12 +2381,7 @@ def toggle_task_api(request):
                     print(f"Error checking chapter completion: {e}")
             _resolve_backlogs_for_subject_chapter(profile, task.subject, task.chapter, task.sub_topic_ids)
 
-            # ------------------------------------------------------------
-            # SPACED-REPETITION: if this task IS a revision, mark the
-            # linked ChapterRevision completed and bump the chapter's
-            # revision_count. Deterministic via the FK - no string
-            # matching against the title needed.
-            # ------------------------------------------------------------
+           
             revision = task.chapter_revision.first()
             if revision:
                 revision.mark_completed()
@@ -2453,8 +2415,7 @@ def toggle_task_api(request):
 
             create_or_update_daily_history(profile, plan, plan.plan_date)
 
-            # Symmetric un-toggle: revert the linked revision back to DUE
-            # and decrement the chapter's revision_count.
+         
             revision = task.chapter_revision.first()
             if revision:
                 revision.mark_incomplete()
@@ -2550,11 +2511,7 @@ def regenerate_plan_api(request):
         plan.regeneration_count += 1
         plan.save()
 
-        # Revision tasks are deterministic and not something the AI
-        # decided, so on regeneration we only clear non-revision tasks -
-        # revisions get rebuilt fresh (same ChapterRevision rows, just
-        # unlinked) by _execute_plan_generation the same way as any
-        # other day.
+       
         Task.objects.filter(plan=plan, is_completed=False, chapter_revision__isnull=True).delete()
         ChapterRevision.objects.filter(
             task__plan=plan, task__is_completed=False, status=RevisionStatusChoices.DUE
@@ -3885,3 +3842,244 @@ def get_user_subjects_api(request):
         'subjects': subjects_data,
         'exam_type': exam_prefix,
     })
+
+@login_required
+def revisions_view(request):
+    """
+    View to display revisions in 3 tabs:
+    - Today's Scheduled Revisions
+    - Upcoming This Week
+    - Completed
+    """
+    try:
+        profile = request.user.profile
+    except UserProfile.DoesNotExist:
+        messages.warning(request, 'Please complete your profile first.')
+        return redirect('users:profile_edit')
+    
+    handle_daily_history(request)
+    
+    today = get_effective_today()
+    week_start = get_week_start(today)
+    week_end = week_start + timedelta(days=6)
+    
+    all_revisions = ChapterRevision.objects.filter(
+        user=request.user
+    ).select_related('chapter', 'chapter__subject', 'task').order_by('scheduled_date')
+    
+    today_revisions = all_revisions.filter(
+        scheduled_date=today,
+        status__in=[RevisionStatusChoices.PENDING, RevisionStatusChoices.DUE]
+    ).order_by('scheduled_date', 'revision_number')
+    
+    upcoming_revisions = all_revisions.filter(
+        scheduled_date__gt=today,
+        scheduled_date__lte=week_end,
+        status__in=[RevisionStatusChoices.PENDING, RevisionStatusChoices.DUE]
+    ).order_by('scheduled_date', 'revision_number')
+    
+    completed_revisions = all_revisions.filter(
+        status=RevisionStatusChoices.COMPLETED
+    ).exclude(revision_number=5).order_by('-updated_at')[:50]
+    mastered_revisions = all_revisions.filter(
+    revision_number=5,
+    status=RevisionStatusChoices.COMPLETED
+    ).order_by('-updated_at')[:50]
+    streak_data = get_streak_status(profile)
+    streak = streak_data.get('current_streak', 0)
+    today_plan = Plan.objects.filter(user=profile, plan_date=today).first()
+    has_full_plan = today_plan and today_plan.is_full_plan
+    
+    try:
+        display_name = profile.full_name if profile.full_name else request.user.email
+    except UserProfile.DoesNotExist:
+        display_name = request.user.email
+    
+    context = {
+        'user': request.user,
+        'profile': profile,
+        'display_name': display_name,
+        'title': 'Revisions',
+        'today': today,
+        'week_start': week_start,
+        'week_end': week_end,
+        'streak': streak,
+        'today_revisions': today_revisions,
+        'upcoming_revisions': upcoming_revisions,
+        'completed_revisions': completed_revisions,
+        'mastered_revisions': mastered_revisions,
+        'mastered_count': mastered_revisions.count(),
+        'today_count': today_revisions.count(),
+        'upcoming_count': upcoming_revisions.count(),
+        'completed_count': completed_revisions.count(),
+        'has_full_plan': has_full_plan,
+        'total_revisions': all_revisions.count(),
+    }
+    
+    return render(request, 'users/revisions.html', context)
+
+
+@login_required
+def add_custom_task_api(request):
+    """
+    Lets the user add a custom task (Learn/Practice/Revise) to today's plan.
+
+    mode='add'     -> task is appended on top of today's plan; its hours
+                       are ADDED to plan.total_study_hours (same pattern
+                       as add_extra_revision_api).
+    mode='replace' -> an existing pending task (replace_task_id) is
+                       removed from today's plan and the custom task
+                       takes its place. plan.total_study_hours is left
+                       UNCHANGED — the user's overall daily target stays
+                       the same regardless of how the custom task's own
+                       hours compare to the replaced task's hours.
+                       replace_action controls what happens to the
+                       removed task:
+                         'backlog' -> turned into a Backlog item first
+                         'delete'  -> discarded with no trace
+    """
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
+
+    try:
+        profile = request.user.profile
+    except UserProfile.DoesNotExist:
+        return JsonResponse({'status': 'error', 'message': 'Profile not found.'}, status=404)
+
+    try:
+        data = json.loads(request.body)
+        task_type = data.get('task_type')  
+        subject = (data.get('subject') or '').strip()
+        chapter = (data.get('chapter') or '').strip()
+        description = (data.get('description') or '').strip()
+        estimated_hours = data.get('estimated_hours')
+        mode = data.get('mode') 
+        replace_task_id = data.get('replace_task_id')
+        replace_action = data.get('replace_action') 
+
+        allowed_types = {'LEARN': 'Learn', 'PRACTICE': 'Practice', 'REVISE': 'Revise'}
+        if task_type not in allowed_types:
+            return JsonResponse({'status': 'error', 'message': 'Invalid task type.'})
+        if not subject:
+            return JsonResponse({'status': 'error', 'message': 'Subject is required.'})
+        try:
+            estimated_hours = round(float(estimated_hours), 1)
+        except (TypeError, ValueError):
+            return JsonResponse({'status': 'error', 'message': 'Valid estimated hours required.'})
+        if estimated_hours <= 0:
+            return JsonResponse({'status': 'error', 'message': 'Estimated hours must be greater than 0.'})
+        if mode not in ('add', 'replace'):
+            return JsonResponse({'status': 'error', 'message': 'Invalid mode.'})
+
+        today = get_effective_today()
+        today_plan = Plan.objects.filter(user=profile, plan_date=today).first()
+        if not today_plan or not today_plan.is_full_plan:
+            return JsonResponse({'status': 'error', 'message': 'No active plan for today.'})
+
+        replaced_task = None
+        if mode == 'replace':
+            if not replace_task_id:
+                return JsonResponse({'status': 'error', 'message': 'Select a task to replace.'})
+            if replace_action not in ('backlog', 'delete'):
+                return JsonResponse({'status': 'error', 'message': 'Choose backlog or delete for the replaced task.'})
+            replaced_task = Task.objects.filter(
+                id=replace_task_id, plan=today_plan, is_completed=False
+            ).first()
+            if not replaced_task:
+                return JsonResponse({'status': 'error', 'message': 'Task to replace not found or already completed.'})
+
+        title = f"{allowed_types[task_type]}: {chapter or subject}"
+        if not description:
+            description = f"Custom {allowed_types[task_type].lower()} task for {chapter or subject} ({subject})."
+
+        new_task = Task.objects.create(
+            plan=today_plan,
+            user=profile,
+            title=title,
+            description=description,
+            subject=subject,
+            chapter=chapter,
+            sub_topic_ids=[],
+            estimated_hours=estimated_hours,
+            status=TaskStatusChoices.PENDING,
+            due_date=today,
+            order=Task.objects.filter(plan=today_plan).count(),
+            ai_generated=False,
+            is_from_original_plan=False,
+            ai_recommendation={
+                'is_custom': True,
+                'custom_type': task_type,
+                'placement': mode,
+            },
+        )
+
+        if mode == 'add':
+            today_plan.total_study_hours = float(today_plan.total_study_hours or 0) + estimated_hours
+            today_plan.remaining_study_hours = float(today_plan.remaining_study_hours or 0) + estimated_hours
+        else:
+            if replace_action == 'backlog':
+                _create_backlog_from_task(
+                    profile, today_plan, replaced_task, target_date=today + timedelta(days=1)
+                )
+           
+            revision = replaced_task.chapter_revision.first()
+            if revision:
+                new_date = _find_next_available_revision_slot(
+                    revision.user, today + timedelta(days=1)
+                )
+                revision.scheduled_date = new_date
+                revision.status = RevisionStatusChoices.PENDING
+                revision.task = None
+                revision.save(update_fields=['scheduled_date', 'status', 'task', 'updated_at'])
+                _cascade_adjust_subsequent_revisions(revision, today)
+            replaced_task.delete()
+
+        today_plan.status = PlanStatusChoices.ACTIVE
+        today_plan.save(update_fields=['total_study_hours', 'remaining_study_hours', 'status', 'updated_at'])
+
+        create_or_update_daily_history(profile, today_plan, today)
+
+        return JsonResponse({
+            'status': 'success',
+            'message': 'Custom task added!',
+            'task_id': new_task.id,
+            'task_title': new_task.title,
+        })
+
+    except Exception as e:
+        print(f"Add custom task error: {e}")
+        import traceback
+        traceback.print_exc()
+        return JsonResponse({'status': 'error', 'message': str(e)})
+
+
+@login_required
+def get_chapters_for_subject_api(request):
+    """
+    Live chapter search for the custom-task modal. Returns chapters for
+    a given subject_id, optionally filtered by a search query `q` for
+    type-ahead search. Capped at 20 results — this backs an autocomplete
+    dropdown, not a full listing page.
+    """
+    if request.method != 'GET':
+        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
+
+    subject_id = request.GET.get('subject_id')
+    query = (request.GET.get('q') or '').strip()
+
+    if not subject_id:
+        return JsonResponse({'status': 'error', 'message': 'subject_id is required.'})
+
+    try:
+        chapters_qs = Chapter.objects.filter(subject_id=subject_id)
+        if query:
+            chapters_qs = chapters_qs.filter(name__icontains=query)
+        chapters_qs = chapters_qs.order_by('display_order', 'name')[:20]
+
+        chapters = [{'id': c.id, 'name': c.name, 'difficulty': c.difficulty} for c in chapters_qs]
+
+        return JsonResponse({'status': 'success', 'chapters': chapters})
+
+    except Exception as e:
+        print(f"Get chapters for subject error: {e}")
+        return JsonResponse({'status': 'error', 'message': str(e)})

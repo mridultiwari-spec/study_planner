@@ -143,9 +143,12 @@
                                 </h2>
                             </div>
                             <div class="dashboard-actions">
+                                <button class="btn-dashboard-action" onclick="showAddCustomTaskModal()">
+                                    <i class="fas fa-plus"></i> Add Custom Task
+                                </button>
                                 {% if has_full_plan %}
                                 <button class="btn-dashboard-action regenerate" onclick="regeneratePlan()">
-                                    <i class="fas fa-sync-alt"></i> Regenerate
+                                    <i class="fas fa-undo"></i> Regenerate
                                 </button>
                                 {% elif has_mood %}
                                 <button class="btn-dashboard-action generate-plan" onclick="generateFullPlan()">
@@ -325,12 +328,12 @@
                                 <span class="btn-label">Leaderboard</span>
                             </a>
                             <button class="quick-access-btn" onclick="regeneratePlan()">
-                                <i class="fas fa-sync-alt"></i>
+                                <i class="fas fa-undo"></i>
                                 <span class="btn-label">Regenerate</span>
                             </button>
-                            <a href="#" class="quick-access-btn">
-                                <i class="fas fa-question-circle"></i>
-                                <span class="btn-label">Help</span>
+                            <a href="{% url 'users:revisions' %}" class="quick-access-btn">
+                                <i class="fas fa-sync-alt"></i>
+                                <span class="btn-label">Revision</span>
                             </a>
                         </div>
                     </div>
@@ -534,7 +537,7 @@
                     <i class="fas fa-times"></i> Cancel
                 </button>
                 <button class="btn btn-primary" id="confirmRegenerateBtn" onclick="confirmRegenerate()">
-                    <i class="fas fa-sync-alt"></i> Regenerate Plan
+                    <i class="fas fa-undo"></i> Regenerate Plan
                 </button>
             </div>
         </div>
@@ -545,7 +548,7 @@
         <div class="modal-title">Want to get ahead?</div>
         <div class="modal-message" id="extraRevisionFitMessage">
             You've finished everything for today! You have <strong id="extraRevisionHoursLeft">--</strong>h left before your day resets.
-            Want to pull in <strong id="extraRevisionChapterName">--</strong> (<span id="extraRevisionSubjectName">--</span>), Revision <span id="extraRevisionNumber">--</span>/5, early?
+            Want to pull in <strong id="extraRevisionChapterName">--</strong> (<span id="extraRevisionSubjectName">--</span>) — <span id="extraRevisionNumber">--</span> — early?
             It needs about <strong id="extraRevisionHoursNeeded">--</strong>h.
         </div>
         <div class="modal-actions" id="extraRevisionActions">
@@ -629,6 +632,113 @@
             </div>
         </div>
     </div>
+<div class="modal-overlay" id="customTaskModal">
+    <div class="modal-box">
+        <div class="modal-icon">📝</div>
+        <div class="modal-title">Add Custom Task</div>
+        <div class="modal-message">Add your own Learning, Practice, or Revision task.</div>
+        <form id="customTaskForm" onsubmit="return false;">
+            <div style="text-align:left; margin-bottom: 0.75rem;">
+                <label style="font-size:0.85rem; color: var(--gray);">Task Type</label>
+                <select id="customTaskType" style="width:100%; padding:0.5rem; margin-top:0.25rem;">
+                    <option value="LEARN">Learning</option>
+                    <option value="PRACTICE">Practice</option>
+                    <option value="REVISE">Revision</option>
+                </select>
+            </div>
+            <div style="text-align:left; margin-bottom: 0.75rem;">
+    <label style="font-size:0.85rem; color: var(--gray);">Subject</label>
+    <select id="customTaskSubject" style="width:100%; padding:0.5rem; margin-top:0.25rem;" onchange="onCustomTaskSubjectChanged()">
+        <option value="">-- Loading subjects... --</option>
+    </select>
+</div>
+<div style="text-align:left; margin-bottom: 0.75rem; position: relative;">
+    <label style="font-size:0.85rem; color: var(--gray);">Chapter (optional)</label>
+    <input type="text" id="customTaskChapter" placeholder="Select a subject first, then type to search"
+        style="width:100%; padding:0.5rem; margin-top:0.25rem;" autocomplete="off"
+        oninput="onCustomTaskChapterInput()" disabled>
+    <div id="chapterSuggestions" class="chapter-suggestions-dropdown"></div>
+</div>
+            <div style="text-align:left; margin-bottom: 0.75rem;">
+                <label style="font-size:0.85rem; color: var(--gray);">Estimated Hours</label>
+                <input type="number" id="customTaskHours" step="0.5" min="0.5" placeholder="e.g. 1.5" style="width:100%; padding:0.5rem; margin-top:0.25rem;">
+            </div>
+        </form>
+        <div class="modal-actions">
+            <button class="btn btn-secondary" onclick="closeCustomTaskModal()">Cancel</button>
+            <button class="btn btn-primary" onclick="proceedToPlacementModal()">
+                <i class="fas fa-arrow-right"></i> Next
+            </button>
+        </div>
+    </div>
+</div>
+<div class="modal-overlay" id="customTaskPlacementModal">
+    <div class="modal-box">
+        <div class="modal-icon">📌</div>
+        <div class="modal-title">Add to today's plan</div>
+        <div class="modal-message">Do you want to add extra time, or replace an existing task?</div>
+
+        <div class="confirmation-options">
+            <div class="option-card" id="placementAddCard" onclick="selectPlacementMode('add')">
+                <div class="option-icon">➕</div>
+                <div class="option-content">
+                    <h4>Add extra time</h4>
+                    <p>Adds this task on top of today's plan and increases your total hours.</p>
+                </div>
+                <div class="option-radio"><div class="radio-circle"></div></div>
+            </div>
+            <div class="option-card" id="placementReplaceCard" onclick="selectPlacementMode('replace')">
+                <div class="option-icon">🔁</div>
+                <div class="option-content">
+                    <h4>Replace a task</h4>
+                    <p>Swaps this task in for one already in today's plan — total hours stay the same.</p>
+                </div>
+                <div class="option-radio"><div class="radio-circle"></div></div>
+            </div>
+        </div>
+
+        <div id="replaceTaskSection" style="display:none; text-align:left; margin-top:1rem;">
+            <label style="font-size:0.85rem; color: var(--gray);">Which task should it replace?</label>
+            <select id="replaceTaskSelect" style="width:100%; padding:0.5rem; margin-top:0.25rem;" onchange="onReplaceTaskChosen()">
+                <option value="">-- select task --</option>
+                {% for task in display_tasks %}
+                {% if not task.is_completed %}
+                <option value="{{ task.id }}">{{ task.title }} ({{ task.estimated_hours }}h)</option>
+                {% endif %}
+                {% endfor %}
+            </select>
+
+            <div id="replaceActionSection" style="display:none; margin-top:1rem;">
+                <label style="font-size:0.85rem; color: var(--gray);">What should happen to the replaced task?</label>
+                <div class="confirmation-options" style="margin-top:0.5rem;">
+                    <div class="option-card" id="replaceBacklogCard" onclick="selectReplaceAction('backlog')">
+                        <div class="option-icon">🗂️</div>
+                        <div class="option-content">
+                            <h4>Move to Backlog</h4>
+                            <p>Keep it as a pending item to revisit later.</p>
+                        </div>
+                        <div class="option-radio"><div class="radio-circle"></div></div>
+                    </div>
+                    <div class="option-card" id="replaceDeleteCard" onclick="selectReplaceAction('delete')">
+                        <div class="option-icon">🗑️</div>
+                        <div class="option-content">
+                            <h4>Delete Permanently</h4>
+                            <p>Remove it entirely — no backlog record.</p>
+                        </div>
+                        <div class="option-radio"><div class="radio-circle"></div></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="modal-actions" style="margin-top:1.5rem;">
+            <button class="btn btn-secondary" onclick="closePlacementModal()">Back</button>
+            <button class="btn btn-primary" id="confirmCustomTaskBtn" onclick="submitCustomTask()" disabled>
+                <i class="fas fa-check"></i> Add Task
+            </button>
+        </div>
+    </div>
+</div>
 
     <div id="toastContainer"></div>
     <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">

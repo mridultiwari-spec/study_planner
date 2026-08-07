@@ -1,4 +1,3 @@
-# users/streak_utils.py
 from django.utils import timezone
 from datetime import timedelta
 from django.contrib.auth import get_user_model
@@ -13,10 +12,9 @@ def get_effective_today():
     This ensures that studying at 3:00 AM counts for the previous day.
     """
     now = timezone.now()
-    cutover_hour = 4  # 4:00 AM
+    cutover_hour = 4 
     
     if now.hour < cutover_hour:
-        # Before 4 AM -> count as previous day
         return (now - timedelta(days=1)).date()
     return now.date()
 
@@ -52,29 +50,26 @@ def update_user_streak(user_profile):
     today = get_effective_today()
     last_study = user_profile.last_study_date
     
-    # Case 1: First time studying
     if not last_study:
         user_profile.current_streak = 1
         user_profile.longest_streak = 1
     
-    # Case 2: Already studied today (same day) - no change
     elif (today - last_study).days == 0:
-        pass  # Already studied today, streak stays the same
+        pass 
     
-    # Case 3: Studied yesterday OR day before yesterday (1-2 days gap allowed)
-    # This allows 1-2 day break without losing streak
+   
     elif 0 < (today - last_study).days <= 2:
         user_profile.current_streak += 1
         
-        # Update longest streak if current exceeds it
+        
         if user_profile.current_streak > user_profile.longest_streak:
             user_profile.longest_streak = user_profile.current_streak
     
-    # Case 4: Studied more than 2 days ago - reset streak
+    
     else:
         user_profile.current_streak = 1
     
-    # Update last study date and timestamp
+    
     user_profile.last_study_date = today
     user_profile.streak_updated_at = timezone.now()
     user_profile.save()
@@ -115,12 +110,10 @@ def get_streak_status(user_profile):
     days_since = (today - last_study).days if last_study else None
     studied_today = days_since == 0 if days_since is not None else False
     
-    # Streak is at risk if:
-    # - Last study was 1 day ago (missed 1 day, still have 1 more day to save streak)
-    # - Last study was 2 days ago (missed 2 days, streak will reset if not studied today)
+    
     at_risk = days_since in [1, 2] if days_since is not None else False
     
-    # Will reset today if last study was 2 days ago and user doesn't study today
+    
     will_reset_today = days_since == 2 if days_since is not None else False
     
     return {
@@ -144,16 +137,16 @@ def get_streak_history(user_profile, days=30):
     
     start_date = get_effective_today() - timedelta(days=days)
     
-    # Get all daily history records
+   
     history = user_profile.daily_history.filter(
         entry_date__gte=start_date,
         completed_tasks__gt=0
     ).values_list('entry_date', flat=True)
     
-    # Create a set of dates with study activity
+   
     studied_dates = set(history)
     
-    # Build the history list
+    
     result = []
     for i in range(days + 1):
         date = start_date + timedelta(days=i)

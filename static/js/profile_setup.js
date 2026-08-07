@@ -666,9 +666,6 @@ console.log(
   "font-size: 14px; color: #6B6B8A;",
 );
 
-// ============================================================
-// STUDY HOURS FUNCTIONS
-// ============================================================
 function adjustHours(type, delta) {
     const inputId = type === 'weekday' ? 'weekdayStudyHours' : 'weekendStudyHours';
     const input = document.getElementById(inputId);
