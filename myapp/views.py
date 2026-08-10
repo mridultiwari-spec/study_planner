@@ -16,7 +16,11 @@ from users.models import (
     TaskStatusChoices, PlanStatusChoices, ChapterRevision,
     RevisionStatusChoices, _find_next_available_revision_slot,
     _get_next_upcoming_revision, _cascade_adjust_subsequent_revisions,
+    _apply_revision_rating, RevisionQuizQuestion,
 )
+from users.services.gemini_service import GeminiPlanGenerator
+from django.db import close_old_connections
+import threading
 from users.views import (
     create_or_update_daily_history,
     get_effective_today,
@@ -345,6 +349,280 @@ class TaskView(TemplateView):
 
 
 @method_decorator(login_required, name='dispatch')
+class RevisionCompleteView(TemplateView):
+    """
+    Shown right after a revision task is marked complete. Displays
+    session length and lets the user rate recall difficulty
+    (Hard/Medium/Easy), which drives the NEXT revision's interval via
+    _apply_revision_rating().
+    """
+    template_name = 'myapp/revision_complete.html'
+
+    def dispatch(self, request, *args, **kwargs):
+        try:
+            profile = request.user.profile
+        except UserProfile.DoesNotExist:
+            return redirect('users:profile_edit')
+
+        task_id = kwargs.get('task_id')
+        self.task = get_object_or_404(Task, id=task_id, user=profile)
+        self.revision = self.task.chapter_revision.first()
+
+        if not self.revision:
+            return redirect('myapp:dashboard')
+
+        _start_revision_quiz_generation(self.revision)
+
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        profile = self.request.user.profile
+
+        studied_hours = (
+            float(self.task.actual_hours) if self.task.actual_hours
+            else float(self.revision.estimated_hours)
+        )
+
+        next_task = get_next_task(profile, self.task)
+
+        context.update({
+            'display_name': profile.first_name or self.request.user.email,
+            'task': self.task,
+            'revision': self.revision,
+            'chapter_name': self.revision.chapter.name,
+            'subject_name': self.revision.chapter.subject.name,
+            'revision_display_name': self.revision.display_name,
+            'studied_hours': studied_hours,
+            'already_rated': bool(self.revision.difficulty_rating),
+            'is_final_revision': self.revision.revision_number == 5,
+            'submit_rating_url': reverse('myapp:submit_revision_rating'),
+            'next_task_url': reverse('myapp:task', args=[next_task.id]) if next_task else None,
+            'dashboard_url': reverse('myapp:dashboard'),
+            'quiz_status_url': reverse('myapp:revision_quiz_status', args=[self.task.id]),
+            'start_quiz_url': reverse('myapp:start_revision_quiz'),
+            'submit_quiz_url': reverse('myapp:submit_revision_quiz'),
+            'initial_quiz_status': self.revision.quiz_generation_status,
+            'quiz_already_submitted': self.revision.quiz_submitted_at is not None,
+            'quiz_score': self.revision.quiz_score,
+        })
+        return context
+def _execute_revision_quiz_generation(revision_id):
+    """
+    Background thread target - generates 5 MCQ questions for a
+    ChapterRevision via Gemini. Mirrors users/views.py's
+    _execute_plan_generation threading pattern exactly (close_old_connections
+    at start/finally, status flips on success/failure).
+    """
+    close_old_connections()
+    try:
+        revision = ChapterRevision.objects.select_related(
+            'chapter', 'chapter__subject', 'user__profile'
+        ).get(id=revision_id)
+        profile = revision.user.profile
+
+        exam_type = 'JEE'
+        if profile.target_examination:
+            exam_type = profile.target_examination.split('_')[0].upper()
+
+        from users.models import ChapterSubTopic
+        subtopic_names = list(
+            ChapterSubTopic.objects.filter(chapter=revision.chapter)
+            .order_by('order').values_list('name', flat=True)[:6]
+        )
+        if not subtopic_names:
+            subtopic_names = [revision.chapter.name]
+
+        gemini = GeminiPlanGenerator()
+        questions = gemini.generate_revision_quiz(
+            chapter_name=revision.chapter.name,
+            subject_name=revision.chapter.subject.name,
+            exam_type=exam_type,
+            subtopic_names=subtopic_names,
+        )
+
+        RevisionQuizQuestion.objects.filter(revision=revision).delete()
+        objs = [
+            RevisionQuizQuestion(
+                revision=revision,
+                order=idx + 1,
+                question_text=q['question'],
+                option_a=q['option_a'], option_b=q['option_b'],
+                option_c=q['option_c'], option_d=q['option_d'],
+                correct_option=q['correct_option'],
+                explanation=q.get('explanation', ''),
+            )
+            for idx, q in enumerate(questions[:5])
+        ]
+        RevisionQuizQuestion.objects.bulk_create(objs)
+
+        ChapterRevision.objects.filter(id=revision_id).update(quiz_generation_status='READY')
+
+    except Exception as e:
+        print(f"Revision quiz generation error: {e}")
+        import traceback
+        traceback.print_exc()
+        ChapterRevision.objects.filter(id=revision_id).update(
+            quiz_generation_status='FAILED',
+            quiz_generation_error=str(e)[:500],
+        )
+    finally:
+        close_old_connections()
+
+
+def _start_revision_quiz_generation(revision):
+    """
+    Idempotent trigger, shared by start_revision_quiz_api (fired from
+    task.html when the timer starts) and RevisionCompleteView's dispatch
+    (fallback safety net in case the early trigger never fired - e.g.
+    the user navigated here directly). Safe to call repeatedly.
+    """
+    if revision.quiz_generation_status in ('GENERATING', 'READY'):
+        return revision.quiz_generation_status
+
+    if RevisionQuizQuestion.objects.filter(revision=revision).exists():
+        revision.quiz_generation_status = 'READY'
+        revision.save(update_fields=['quiz_generation_status'])
+        return 'READY'
+
+    revision.quiz_generation_status = 'GENERATING'
+    revision.quiz_generation_error = None
+    revision.save(update_fields=['quiz_generation_status', 'quiz_generation_error'])
+
+    thread = threading.Thread(
+        target=_execute_revision_quiz_generation,
+        args=(revision.id,),
+        daemon=True,
+    )
+    thread.start()
+    return 'GENERATING'
+
+
+@login_required
+def start_revision_quiz_api(request):
+    """
+    Called from task.html the moment a revision task's timer is
+    confirmed to start - kicks off background quiz generation so it's
+    ready by the time the student finishes studying.
+    """
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
+    try:
+        profile = request.user.profile
+        data = json.loads(request.body)
+        task_id = data.get('task_id')
+        task = get_object_or_404(Task, id=task_id, user=profile)
+        revision = task.chapter_revision.first()
+        if not revision:
+            return JsonResponse({'status': 'error', 'message': 'Not a revision task.'})
+
+        quiz_status = _start_revision_quiz_generation(revision)
+        return JsonResponse({'status': 'success', 'quiz_status': quiz_status})
+    except Exception as e:
+        print(f"Start revision quiz error: {e}")
+        return JsonResponse({'status': 'error', 'message': str(e)})
+
+
+@login_required
+def revision_quiz_status_api(request, task_id):
+    """
+    Polled from revision_complete.html until quiz_status == 'READY'.
+    Correct answers are deliberately never sent here - only after
+    scoring, in submit_revision_quiz_api's response.
+    """
+    try:
+        profile = request.user.profile
+        task = get_object_or_404(Task, id=task_id, user=profile)
+        revision = task.chapter_revision.first()
+        if not revision:
+            return JsonResponse({'status': 'error', 'message': 'Not a revision task.'})
+
+        questions = []
+        if revision.quiz_generation_status == 'READY':
+            questions = [
+                {
+                    'id': q.id, 'order': q.order, 'question': q.question_text,
+                    'option_a': q.option_a, 'option_b': q.option_b,
+                    'option_c': q.option_c, 'option_d': q.option_d,
+                }
+                for q in revision.quiz_questions.order_by('order')
+            ]
+
+        return JsonResponse({
+            'status': 'success',
+            'quiz_status': revision.quiz_generation_status,
+            'quiz_error': revision.quiz_generation_error,
+            'questions': questions,
+            'already_submitted': revision.quiz_submitted_at is not None,
+            'quiz_score': revision.quiz_score,
+        })
+    except Exception as e:
+        return JsonResponse({'status': 'error', 'message': str(e)})
+
+
+@login_required
+def submit_revision_quiz_api(request):
+    """
+    Scores the 5 answers server-side against the stored correct_option
+    (never trusts a client-side score) and returns per-question results
+    with explanations for the review UI.
+    """
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
+    try:
+        profile = request.user.profile
+        data = json.loads(request.body)
+        task_id = data.get('task_id')
+        answers = data.get('answers', {})  # { question_id(str): 'A'|'B'|'C'|'D' }
+
+        task = get_object_or_404(Task, id=task_id, user=profile)
+        revision = task.chapter_revision.first()
+        if not revision or revision.quiz_generation_status != 'READY':
+            return JsonResponse({'status': 'error', 'message': 'Quiz not ready yet.'})
+        if revision.quiz_submitted_at is not None:
+            return JsonResponse({'status': 'error', 'message': 'Quiz already submitted.'})
+
+        questions = list(revision.quiz_questions.order_by('order'))
+        if not questions:
+            return JsonResponse({'status': 'error', 'message': 'No questions found.'})
+
+        results = []
+        correct_count = 0
+        for q in questions:
+            selected = answers.get(str(q.id))
+            is_correct = selected == q.correct_option
+            q.selected_option = selected
+            q.is_correct = is_correct
+            q.save(update_fields=['selected_option', 'is_correct'])
+            if is_correct:
+                correct_count += 1
+            results.append({
+                'question_id': q.id,
+                'question': q.question_text,
+                'options': {'A': q.option_a, 'B': q.option_b, 'C': q.option_c, 'D': q.option_d},
+                'selected': selected,
+                'correct_option': q.correct_option,
+                'is_correct': is_correct,
+                'explanation': q.explanation,
+            })
+
+        revision.quiz_score = correct_count
+        revision.quiz_submitted_at = timezone.now()
+        revision.save(update_fields=['quiz_score', 'quiz_submitted_at'])
+
+        return JsonResponse({
+            'status': 'success',
+            'score': correct_count,
+            'total': len(questions),
+            'results': results,
+        })
+    except Exception as e:
+        print(f"Submit revision quiz error: {e}")
+        import traceback
+        traceback.print_exc()
+        return JsonResponse({'status': 'error', 'message': str(e)})
+
+@method_decorator(login_required, name='dispatch')
 class SetPausedTaskView(View):
     def post(self, request, *args, **kwargs):
         try:
@@ -596,3 +874,53 @@ def practice_mode_api(request):
         'status': 'success',
         'message': 'Practice session logged! Keep up the great work! 🎯'
     })
+
+@login_required
+def submit_revision_rating_api(request):
+    """
+    Rates a just-completed revision and adjusts the NEXT revision's
+    scheduled_date:
+      HARD -> resets to 1 day out. MEDIUM -> no change.
+      EASY -> the gap to the next revision doubles.
+    """
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
+
+    try:
+        profile = request.user.profile
+    except UserProfile.DoesNotExist:
+        return JsonResponse({'status': 'error', 'message': 'Profile not found.'}, status=404)
+
+    try:
+        data = json.loads(request.body)
+        task_id = data.get('task_id')
+        rating = data.get('rating')
+
+        if rating not in ('HARD', 'MEDIUM', 'EASY'):
+            return JsonResponse({'status': 'error', 'message': 'Invalid rating.'})
+
+        task = get_object_or_404(Task, id=task_id, user=profile)
+        revision = task.chapter_revision.first()
+
+        if not revision:
+            return JsonResponse({'status': 'error', 'message': 'This task is not linked to a revision.'})
+        if revision.status != RevisionStatusChoices.COMPLETED:
+            return JsonResponse({'status': 'error', 'message': 'This revision has not been completed yet.'})
+        if revision.difficulty_rating:
+            return JsonResponse({'status': 'error', 'message': 'This revision has already been rated.'})
+
+        effective_today = get_effective_today()
+        next_revision = _apply_revision_rating(revision, rating, effective_today)
+
+        return JsonResponse({
+            'status': 'success',
+            'message': 'Rating saved!',
+            'next_revision_date': next_revision.scheduled_date.isoformat() if next_revision else None,
+            'is_final_revision': revision.revision_number == 5,
+        })
+
+    except Exception as e:
+        print(f"Submit revision rating error: {e}")
+        import traceback
+        traceback.print_exc()
+        return JsonResponse({'status': 'error', 'message': str(e)})

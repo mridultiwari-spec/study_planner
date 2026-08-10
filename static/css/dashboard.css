@@ -2332,6 +2332,58 @@ body {
     color: var(--gray);
     font-style: italic;
 }
+
+.replace-task-select {
+    width: 100%;
+    padding: 0.6rem 0.8rem;
+    margin-top: 0.25rem;
+
+    background: rgba(255, 255, 255, 0.02);
+    color: var(--white);
+
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-sm);
+
+    font-size: 0.8rem;
+    font-family: inherit;
+
+    outline: none;
+    cursor: pointer;
+
+    transition: var(--transition);
+
+    appearance: none;
+    -webkit-appearance: none;
+
+    background-image: linear-gradient(45deg, transparent 50%, var(--gray-light) 50%),
+                      linear-gradient(135deg, var(--gray-light) 50%, transparent 50%);
+    background-position:
+        calc(100% - 15px) 50%,
+        calc(100% - 10px) 50%;
+    background-size:
+        5px 5px,
+        5px 5px;
+    background-repeat: no-repeat;
+}
+
+.replace-task-select:hover {
+    background-color: rgba(255, 255, 255, 0.04);
+    border-color: var(--border-medium);
+}
+.task-badge.custom {
+    background: rgba(255, 193, 7, 0.15);
+    color: #FFC107;
+}
+.replace-task-select:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px rgba(108, 99, 255, 0.15);
+}
+
+.replace-task-select option {
+    background: #1a1a2e;
+    color: var(--white);
+}
+
 .practice-modal .confetti-mini {
     position: absolute;
     top: 0;

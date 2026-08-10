@@ -287,8 +287,7 @@
                 </button>
                 <button class="btn btn-secondary" onclick="closeMoveNextModal()" style="width: 100%;">
                     <svg class="icon-svg" viewBox="0 0 24 24">
-                        <path
-                            d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
+                        <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
                     </svg>
                     Stay & Complete
                 </button>
@@ -518,6 +517,46 @@
         const TASK_ID = {{ task.id }};
         const TIMER_STORAGE_KEY = 'timerState_' + TASK_ID;
 
+        
+        function checkAutoStart() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const autoStart = urlParams.get('auto_start');
+            
+            if (autoStart === 'true') {
+                console.log('🔄 Auto-start detected from URL parameter');
+                setTimeout(function() {
+                    if (!isRunning && !isPaused) {
+                        console.log('🎯 Opening start modal automatically');
+                        showStartModal();
+                    } else {
+                        console.log('⏭️ Timer already running or paused, skipping auto-start');
+                    }
+                }, 600);
+                return true;
+            }
+            return false;
+        }
+
+        function checkAutoStartFromSession() {
+            const autoStart = sessionStorage.getItem('auto_start_task');
+            
+            if (autoStart === 'true') {
+                sessionStorage.removeItem('auto_start_task');
+                console.log('🔄 Auto-start detected from session storage');
+                
+                setTimeout(function() {
+                    if (!isRunning && !isPaused) {
+                        console.log('🎯 Opening start modal automatically (from session)');
+                        showStartModal();
+                    } else {
+                        console.log('⏭️ Timer already running or paused, skipping auto-start');
+                    }
+                }, 600);
+                return true;
+            }
+            return false;
+        }
+
 
         function saveTimerState() {
             const state = {
@@ -613,7 +652,7 @@
 
         function closePauseConfirmation() {
             document.getElementById('pauseConfirmationModal').style.display = 'none';
-        }
+        } 
 
         function closePauseConfirmationAndResume() {
             document.getElementById('pauseConfirmationModal').style.display = 'none';
@@ -1001,6 +1040,17 @@
             hideStartModal();
             if (isRunning) return;
 
+            {% if is_revision_task %}
+            fetch("{% url 'myapp:start_revision_quiz' %}", {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': document.querySelector('input[name="csrfmiddlewaretoken"]')?.value
+                },
+                body: JSON.stringify({ task_id: TASK_ID })
+            }).catch(function (e) { console.error('Quiz pre-generation failed silently:', e); });
+            {% endif %}
+
             timerEndModalShown = false;
             isRunning = true;
             isPaused = false;
@@ -1198,6 +1248,15 @@
                         clearTimerState();
                         sessionStorage.removeItem('pausedTask_' + TASK_ID);
                         sessionStorage.removeItem('pausedTaskData_' + TASK_ID);
+
+                        if (data.is_revision_task && data.redirect_url) {
+                            showToast('✅ Revision completed! 🎉', 'success');
+                            setTimeout(function () {
+                                window.location.href = data.redirect_url;
+                            }, 1200);
+                            return;
+                        }
+
                         showToast('✅ Task marked as completed! Moving to next task... 🎉', 'success');
                         setTimeout(function () {
                             {% if next_task_url %}
@@ -1216,7 +1275,7 @@
                 });
         }
 
-        function finishTaskAndGoToDashboard() {
+function finishTaskAndGoToDashboard() {
             const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
 
             removePausedState(TASK_ID)
@@ -1236,6 +1295,15 @@
                         clearTimerState();
                         sessionStorage.removeItem('pausedTask_' + TASK_ID);
                         sessionStorage.removeItem('pausedTaskData_' + TASK_ID);
+
+                        if (data.is_revision_task && data.redirect_url) {
+                            showToast('✅ Revision completed! 🎉', 'success');
+                            setTimeout(function () {
+                                window.location.href = data.redirect_url;
+                            }, 1200);
+                            return;
+                        }
+
                         showToast('✅ Task marked as completed! 🎉', 'success');
                         setTimeout(function () {
                             window.location.href = '/dashboard/';
@@ -1270,6 +1338,15 @@
                         clearTimerState();
                         sessionStorage.removeItem('pausedTask_' + TASK_ID);
                         sessionStorage.removeItem('pausedTaskData_' + TASK_ID);
+
+                        if (data.is_revision_task && data.redirect_url) {
+                            showToast('✅ Revision completed! 🎉', 'success');
+                            setTimeout(function () {
+                                window.location.href = data.redirect_url;
+                            }, 1200);
+                            return;
+                        }
+
                         showToast('✅ Task marked as completed! 🎉', 'success');
                         setTimeout(function () {
                             if (redirectToNext) {
@@ -1343,7 +1420,14 @@
                 setTimeout(function () { toast.remove(); }, 300);
             }, 3000);
         }
+
+        // ============================================================
+        // INITIALIZATION WITH AUTO-START
+        // ============================================================
         (function init() {
+            console.log('🚀 Initializing task page...');
+            
+            // Restore timer state if exists
             if (restoreTimerState()) {
                 updateDisplay();
                 if (isRunning) {
@@ -1358,7 +1442,18 @@
                 updateDisplay();
                 updateIdleUI();
             }
+            
+            // Try auto-start from URL parameter first
+            if (!checkAutoStart()) {
+                // If not found in URL, try session storage
+                checkAutoStartFromSession();
+            }
+            
+            console.log('✅ Task page initialization complete');
         })();
+        // ============================================================
+        // END INITIALIZATION
+        // ============================================================
     </script>
 {% if user.is_authenticated %}
 <script>
