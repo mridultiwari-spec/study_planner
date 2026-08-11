@@ -29,11 +29,7 @@ from .streak_utils import update_user_streak, get_streak_status, get_streak_hist
 
 CUTOVER_HOUR = 4
 
-# How many due revisions get pulled into a single day's plan. Kept small
-# on purpose - revisions are meant to be quick recall checks, not a
-# second full study session, and capping this also caps how much of the
-# day's hour budget gets reserved before Gemini even runs.
-MAX_REVISIONS_PER_DAY = 2
+MAX_REVISIONS_PER_DAY = 1
 
 
 def get_effective_today():
@@ -1027,12 +1023,6 @@ def plans_view(request):
 
     cal = calendar.Calendar(firstweekday=6).monthdayscalendar(year, month)
 
-    # ------------------------------------------------------------------
-    # Build activity levels for every plan in the displayed month.
-    # FIXED: this now runs correctly per-plan, inside the loop, and
-    # writes into activity_levels on every iteration (not just once
-    # after the loop finished).
-    # ------------------------------------------------------------------
     activity_levels = {}
 
     month_plans = Plan.objects.filter(
@@ -1223,14 +1213,12 @@ def get_date_history_api(request):
         }
         
         if plan:
-            # ============================================================
-            # ADD PLAN TYPE INFORMATION
-            # ============================================================
+           
             response_data['plan_id'] = plan.id
             response_data['plan_type'] = plan.plan_type
             response_data['plan_type_display'] = dict(Plan.PLAN_TYPE_CHOICES).get(plan.plan_type, 'Regular Study')
             
-            # Add plan type specific details
+            
             if plan.plan_type == 'NON_STUDY':
                 response_data['non_study_reason'] = plan.non_study_reason
             elif plan.plan_type == 'MOCK_TEST':
@@ -1239,9 +1227,7 @@ def get_date_history_api(request):
             elif plan.plan_type == 'CUSTOM':
                 response_data['custom_title'] = plan.custom_title
                 response_data['custom_description'] = plan.custom_description
-            # ============================================================
-            # END PLAN TYPE INFORMATION
-            # ============================================================
+            
             
             mood_display_map = {
                 'ENERGETIC': 'Energetic',
@@ -1779,7 +1765,6 @@ def check_extra_revision_api(request):
             },
         })
 
-    # Revision available AND fits
     return JsonResponse({
         'status': 'success',
         'available': True,
@@ -2383,8 +2368,10 @@ def toggle_task_api(request):
 
            
             revision = task.chapter_revision.first()
+            revision_redirect_url = None
             if revision:
                 revision.mark_completed()
+                revision_redirect_url = reverse('myapp:revision_complete', args=[task.id])
 
             try:
                 from django.db import transaction
@@ -2399,7 +2386,9 @@ def toggle_task_api(request):
 
             return JsonResponse({
                 'status': 'success',
-                'message': 'Task marked as completed! 🎉'
+                'message': 'Task marked as completed! 🎉',
+                'is_revision_task': revision is not None,
+                'redirect_url': revision_redirect_url,
             })
         else:
             task.is_completed = False
@@ -2626,10 +2615,7 @@ def calculate_leaderboard_score(metrics):
 
 
 def update_weekly_leaderboard(week_start=None):
-    """
-    Update the weekly leaderboard cache for all users.
-    Uses update_or_create to handle existing entries properly.
-    """
+    
     if not week_start:
         effective_today = get_effective_today()
         week_start = get_week_start_for_leaderboard(effective_today)
@@ -3868,8 +3854,8 @@ def revisions_view(request):
     ).select_related('chapter', 'chapter__subject', 'task').order_by('scheduled_date')
     
     today_revisions = all_revisions.filter(
-        scheduled_date=today,
-        status__in=[RevisionStatusChoices.PENDING, RevisionStatusChoices.DUE]
+        models.Q(status=RevisionStatusChoices.DUE) |
+        models.Q(status=RevisionStatusChoices.PENDING, scheduled_date=today)
     ).order_by('scheduled_date', 'revision_number')
     
     upcoming_revisions = all_revisions.filter(

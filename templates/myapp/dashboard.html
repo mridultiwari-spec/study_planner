@@ -195,19 +195,21 @@
                                             <i class="fas fa-brain"></i> Revision
                                         </span>
                                         {% else %}
-                                        <span class="task-badge 
-                                        {% if 'LEARN' in task.title %}learn
-                                        {% elif 'PRACTICE' in task.title %}practice
-                                        {% elif 'REVISE' in task.title %}revise
-                                        {% elif 'REVIEW' in task.title %}review
-                                        {% else %}learn{% endif %}">
-                                            {% if 'LEARN' in task.title %}Learn
-                                            {% elif 'PRACTICE' in task.title %}Practice
-                                            {% elif 'REVISE' in task.title %}Revise
-                                            {% elif 'REVIEW' in task.title %}Review
-                                            {% else %}Task{% endif %}
-                                        </span>
-                                        {% endif %}
+<span class="task-badge 
+{% if task.ai_recommendation.is_custom %}custom
+{% elif 'LEARN' in task.title %}learn
+{% elif 'PRACTICE' in task.title %}practice
+{% elif 'REVISE' in task.title %}revise
+{% elif 'REVIEW' in task.title %}review
+{% else %}learn{% endif %}">
+    {% if task.ai_recommendation.is_custom %}Custom Task
+    {% elif 'LEARN' in task.title %}Learn
+    {% elif 'PRACTICE' in task.title %}Practice
+    {% elif 'REVISE' in task.title %}Revise
+    {% elif 'REVIEW' in task.title %}Review
+    {% else %}Task{% endif %}
+</span>
+{% endif %}
                                     </div>
 
                                     {% if task.description %}
@@ -231,8 +233,8 @@
                                     </button>
                                     {% else %}
                                     {% with task_id_str=task.id|stringformat:"s" %}
-                                    <button class="task-action-btn play-btn {% if task.is_revision_task %}revision-play-btn{% endif %}"
-                                        onclick="window.location.href='{% url 'myapp:task' task.id %}'">
+                                    <button class="task-action-btn play-btn {% if task.is_revision_task %}revision-play-btn{% endif %}" 
+                                    onclick="window.location.href='{% url 'myapp:task' task.id %}?auto_start=true'">
                                         <i class="fas fa-play"></i>
                                         {% if task_id_str in paused_tasks %}
                                         Resume
@@ -293,7 +295,7 @@
                         <div class="empty-tasks">
                             <i class="fas fa-smile"></i>
                             <h3>How are you feeling today?</h3>
-                            <p>Tell us your mood and we'll create the perfect plan for you.</p>
+                            <p>Tell us your energy level and we'll create the perfect plan for you.</p>
                         </div>
                         {% else %}
                         <div class="empty-tasks">
@@ -430,6 +432,9 @@
                     <button type="submit" class="btn btn-primary" id="saveMoodBtn" disabled style="width: 100%;">
                         <i class="fas fa-check"></i> Save Energy
                     </button>
+                    <a href="javascript:void(0)" id="skipMoodBtn" onclick="skipMoodForToday()" class="skip-today-link">
+                        Skip for today
+                    </a>
                 </div>
             </form>
         </div>
@@ -437,7 +442,7 @@
     <div class="modal-overlay" id="moodConfirmationModal">
         <div class="modal-box mood-confirmation-modal">
             <div class="modal-icon mood-icon">🤔</div>
-            <div class="modal-title">Mood-Based Plan Adjustment</div>
+            <div class="modal-title">Energy-Based Plan Adjustment</div>
             <div class="confirmation-content">
                 <div class="mood-summary">
                     <div class="mood-badge">
@@ -699,7 +704,7 @@
 
         <div id="replaceTaskSection" style="display:none; text-align:left; margin-top:1rem;">
             <label style="font-size:0.85rem; color: var(--gray);">Which task should it replace?</label>
-            <select id="replaceTaskSelect" style="width:100%; padding:0.5rem; margin-top:0.25rem;" onchange="onReplaceTaskChosen()">
+            <select id="replaceTaskSelect" class="replace-task-select" onchange="onReplaceTaskChosen()">
                 <option value="">-- select task --</option>
                 {% for task in display_tasks %}
                 {% if not task.is_completed %}

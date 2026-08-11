@@ -152,6 +152,47 @@ class GeminiPlanGenerator:
 
         return parsed_response
 
+    def generate_revision_quiz(self, chapter_name, subject_name, exam_type, subtopic_names):
+        """
+        Generates 5 MCQ (4-option) recall-check questions for a single
+        chapter, tailored to the student's target exam (JEE/NEET).
+
+        Called from myapp/views.py:_execute_revision_quiz_generation, on
+        a background thread - same pattern as generate_plan() being
+        called from users/views.py:_execute_plan_generation.
+
+        Returns a list of up to 5 dicts:
+            [{ 'question': str, 'option_a': str, 'option_b': str,
+               'option_c': str, 'option_d': str,
+               'correct_option': 'A'|'B'|'C'|'D', 'explanation': str }, ...]
+        """
+        prompt = self._build_quiz_prompt(chapter_name, subject_name, exam_type, subtopic_names)
+
+        print("\n" + "=" * 80)
+        print("REVISION QUIZ PROMPT SENT TO GEMINI:")
+        print("=" * 80)
+        print(prompt)
+        print("=" * 80 + "\n")
+
+        if self.mock_mode or not self.model_available:
+            print("Using mock quiz response (API not available)")
+            return self._mock_quiz_response(chapter_name, subtopic_names)
+
+        response_text = self._call_gemma(prompt)
+        questions = self._parse_quiz_response(response_text)
+
+        if not questions:
+            print("Quiz parse failed, falling back to mock quiz")
+            return self._mock_quiz_response(chapter_name, subtopic_names)
+
+        print("\n" + "=" * 80)
+        print("PARSED QUIZ RESPONSE:")
+        print("=" * 80)
+        print(json.dumps(questions, indent=2))
+        print("=" * 80 + "\n")
+
+        return questions
+
     def _call_gemma(self, prompt):
         try:
             response = self.client.models.generate_content(
@@ -163,6 +204,7 @@ class GeminiPlanGenerator:
             logger.error(f"Gemini API error: {e}")
             return None
 
+    
    
     def _compute_subject_snapshot(self, chapter_progress, subject_stats=None):
         """
@@ -658,3 +700,87 @@ Go chapter-wise, as deep as {days_left} days allow. For "Not Started"/"Partial" 
                 "break_schedule": "Take a 10-minute break after every 2 tasks"
             }
         }
+
+    def _build_quiz_prompt(self, chapter_name, subject_name, exam_type, subtopic_names):
+        subtopics_text = ", ".join(subtopic_names) if subtopic_names else chapter_name
+        return f"""You are setting a short recall-check quiz for a student revising for {exam_type}.
+
+Chapter: {chapter_name} ({subject_name})
+Sub-topics to draw questions from: {subtopics_text}
+
+Write exactly 5 multiple-choice questions that test genuine {exam_type}-level understanding of this chapter (not trivia) -- the kind of question that could appear in an actual {exam_type} paper. Vary difficulty across the 5 (roughly 2 easy/conceptual, 2 medium, 1 harder/application-based). Each question must have exactly 4 options, only one correct.
+
+## RESPONSE FORMAT (JSON ONLY -- no markdown, no prose before/after)
+{{
+    "questions": [
+        {{
+            "question": "The question text",
+            "option_a": "Option A text",
+            "option_b": "Option B text",
+            "option_c": "Option C text",
+            "option_d": "Option D text",
+            "correct_option": "A",
+            "explanation": "One or two sentence explanation of why this is correct"
+        }}
+    ]
+}}"""
+
+    def _parse_quiz_response(self, response_text):
+        """
+        Parses/validates the quiz JSON. Returns None on any structural
+        failure so the caller falls back to _mock_quiz_response - never
+        returns a partial/malformed quiz to the frontend.
+        """
+        if not response_text:
+            return None
+        try:
+            clean_text = response_text.strip()
+            if clean_text.startswith('```json'):
+                clean_text = clean_text[7:]
+            if clean_text.startswith('```'):
+                clean_text = clean_text[3:]
+            if clean_text.endswith('```'):
+                clean_text = clean_text[:-3]
+            clean_text = clean_text.strip()
+
+            parsed = json.loads(clean_text)
+            questions = parsed.get('questions')
+            if not isinstance(questions, list) or len(questions) == 0:
+                raise ValueError("Invalid quiz response: missing questions list")
+
+            required_keys = ('question', 'option_a', 'option_b', 'option_c', 'option_d', 'correct_option')
+            valid_questions = [
+                q for q in questions
+                if all(k in q for k in required_keys) and q['correct_option'] in ('A', 'B', 'C', 'D')
+            ]
+
+            if len(valid_questions) < 5:
+                logger.error(f"Quiz response only had {len(valid_questions)} valid questions, need 5")
+                return None
+
+            return valid_questions[:5]
+
+        except json.JSONDecodeError as e:
+            logger.error(f"Failed to parse quiz response: {e}")
+            logger.error(f"Response text: {response_text[:500]}...")
+            return None
+        except Exception as e:
+            logger.error(f"Error parsing quiz response: {e}")
+            return None
+
+    def _mock_quiz_response(self, chapter_name, subtopic_names):
+        """Mock 5-question quiz used when Gemini is unavailable or parsing fails."""
+        topics = subtopic_names or [chapter_name]
+        mock_questions = []
+        for i in range(5):
+            topic = topics[i % len(topics)]
+            mock_questions.append({
+                "question": f"[Mock] Which statement best describes a core concept of '{topic}' in {chapter_name}?",
+                "option_a": f"A correct, textbook-accurate statement about {topic}",
+                "option_b": f"A plausible but incorrect statement about {topic}",
+                "option_c": "An unrelated statement about a different topic entirely",
+                "option_d": f"An overly broad, imprecise statement about {topic}",
+                "correct_option": "A",
+                "explanation": "This is a mock question generated because the AI quiz service was unavailable.",
+            })
+        return mock_questions

@@ -139,15 +139,14 @@
                             </p>
                             <div class="revision-meta">
                                 <span><i class="fas fa-clock"></i> {{ revision.estimated_hours }}h</span>
-                                <span><i class="fas fa-calendar"></i> Due: {{ revision.scheduled_date|date:"M d, Y"
-                                    }}</span>
+                                <span><i class="fas fa-calendar"></i> Due: {{ revision.scheduled_date|date:"M d, Y"  }}</span>
                                 <span><i class="fas fa-hourglass-half"></i> {{ revision.revision_number }}/5</span>
                             </div>
                             {% if revision.task %}
                             <div class="revision-task-link">
-                                <a href="{% url 'myapp:task' revision.task.id %}" class="btn-sm btn-primary">
-                                    <i class="fas fa-play"></i> Continue Revision
-                                </a>
+                               <a href="{% url 'myapp:task' revision.task.id %}?auto_start=true" class="btn-sm btn-primary">
+                                <i class="fas fa-play"></i> Continue Revision
+                            </a>
                             </div>
                             {% endif %}
                         </div>

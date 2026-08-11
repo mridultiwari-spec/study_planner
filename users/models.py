@@ -41,15 +41,6 @@ class CustomUserManager(BaseUserManager):
 
 
 class CustomUser(AbstractUser):
-    """
-    Custom User Model with email as the unique identifier
-    
-    Why custom user model?
-    1. Email-based login instead of username
-    2. Future extensibility (add custom fields)
-    3. Better for production apps
-    4. Django recommends it for new projects
-    """
     
     email = models.EmailField(
         _('email address'),
@@ -804,15 +795,7 @@ class BacklogStatusChoices(models.TextChoices):
 
 
 class RevisionStatusChoices(models.TextChoices):
-    """
-    Lifecycle of a single scheduled ChapterRevision row.
-    PENDING   -> scheduled_date is in the future, nothing to do yet.
-    DUE       -> scheduled_date has arrived (or passed) and a Task has
-                 been created for it in a daily plan.
-    COMPLETED -> the linked Task was marked complete.
-    CANCELLED -> the chapter regressed out of "Completed" before this
-                 revision was ever completed, so it's no longer valid.
-    """
+   
     PENDING = 'PENDING', 'Pending'
     DUE = 'DUE', 'Due'
     COMPLETED = 'COMPLETED', 'Completed'
@@ -1238,9 +1221,7 @@ class Task(models.Model):
 
 
 class Backlog(models.Model):
-    """
-    Items that need to be addressed (missed tasks, weak topics, etc.)
-    """
+    
     
     user = models.ForeignKey(
         UserProfile,
@@ -1356,37 +1337,7 @@ class Backlog(models.Model):
 
 
 class ChapterRevision(models.Model):
-    """
-    Spaced-repetition schedule for a single completed chapter.
-
-    The moment a chapter's UserChapterProgress flips to 'Completed'
-    (task-driven, onboarding-driven, or any other path), the
-    manage_chapter_revisions signal below creates exactly 5 rows here:
-
-        Revision 1 -> completion_date + 1 day
-        Revision 2 -> completion_date + 3 days
-        Revision 3 -> completion_date + 7 days
-        Revision 4 -> completion_date + 14 days
-        Revision 5 -> completion_date + 30 days (mastery check)
-
-    Every revision costs a FLAT 50% of the chapter's total estimated
-    study hours (clamped to a sane min/max) - the date offset changes
-    per revision, not the duration. estimated_hours is computed once,
-    at creation time, and stored - it is not recalculated later even if
-    the chapter's sub-topics change.
-
-    On each day's plan generation, users/views.py:_get_due_revisions()
-    pulls whatever rows here are PENDING/DUE with scheduled_date <=
-    today, and users/views.py:_execute_plan_generation() turns them into
-    real Task rows (linked back via the `task` FK) BEFORE calling
-    Gemini, so the AI never has to reason about revisions at all - it's
-    handed a smaller "hours remaining" budget and only fills that.
-
-    Chapter-level only (never per sub-topic) - a chapter is the natural
-    unit of "can you still work problems from this", and per-sub-topic
-    scheduling would explode into dozens of tiny revision tasks per
-    chapter.
-    """
+    
 
     REVISION_OFFSETS = [1, 3, 7, 14, 30]
     REVISION_HOURS_FRACTION = 0.5
@@ -1400,6 +1351,7 @@ class ChapterRevision(models.Model):
     4: 'Fourth Revision',
     5: 'Mastered',
     }
+    HARD_RESET_INTERVAL_DAYS = 1
     user = models.ForeignKey(
         CustomUser,
         on_delete=models.CASCADE,
@@ -1436,6 +1388,50 @@ class ChapterRevision(models.Model):
         null=True,
         blank=True,
         verbose_name=_('Completed At')
+    )
+    difficulty_rating = models.CharField(
+        max_length=10,
+        choices=[('HARD', 'Hard'), ('MEDIUM', 'Medium'), ('EASY', 'Easy')],
+        null=True,
+        blank=True,
+        verbose_name=_('Difficulty Rating'),
+        help_text="User's post-completion recall rating. Drives the interval for the NEXT revision of this chapter."
+    )
+    difficulty_rating = models.CharField(
+        max_length=10,
+        choices=[('HARD', 'Hard'), ('MEDIUM', 'Medium'), ('EASY', 'Easy')],
+        null=True,
+        blank=True,
+        verbose_name=_('Difficulty Rating'),
+        help_text="User's post-completion recall rating. Drives the interval for the NEXT revision of this chapter."
+    )
+
+    # --- Revision quiz (5 MCQs) ---
+    QUIZ_STATUS_CHOICES = [
+        ('NOT_STARTED', 'Not Started'),
+        ('GENERATING', 'Generating'),
+        ('READY', 'Ready'),
+        ('FAILED', 'Failed'),
+    ]
+    quiz_generation_status = models.CharField(
+        max_length=20,
+        choices=QUIZ_STATUS_CHOICES,
+        default='NOT_STARTED',
+        verbose_name=_('Quiz Generation Status'),
+        help_text="Background generation status for this revision's 5 MCQ recall-check questions"
+    )
+    quiz_generation_error = models.TextField(
+        blank=True, null=True,
+        verbose_name=_('Quiz Generation Error')
+    )
+    quiz_score = models.IntegerField(
+        null=True, blank=True,
+        verbose_name=_('Quiz Score'),
+        help_text="Correct answers out of 5, filled in once the quiz is submitted"
+    )
+    quiz_submitted_at = models.DateTimeField(
+        null=True, blank=True,
+        verbose_name=_('Quiz Submitted At')
     )
     task = models.ForeignKey(
         Task,
@@ -1483,6 +1479,8 @@ class ChapterRevision(models.Model):
             progress.last_revision_date = timezone.localtime().date()
             progress.save(update_fields=['revision_count', 'last_revision_date', 'updated_at'])
 
+        _schedule_next_revision(self, self.completed_date.date())
+
     def mark_incomplete(self):
         """Reverse mark_completed() - used when a task gets un-toggled."""
         self.status = RevisionStatusChoices.DUE
@@ -1496,12 +1494,58 @@ class ChapterRevision(models.Model):
             progress.revision_count = max(0, progress.revision_count - 1)
             progress.save(update_fields=['revision_count', 'updated_at'])
 
+        ChapterRevision.objects.filter(
+            user=self.user, chapter=self.chapter,
+            revision_number=self.revision_number + 1,
+            status=RevisionStatusChoices.PENDING,
+            task__isnull=True,
+            difficulty_rating__isnull=True,
+        ).delete()
 
+class RevisionQuizQuestion(models.Model):
+
+    OPTION_CHOICES = [('A', 'A'), ('B', 'B'), ('C', 'C'), ('D', 'D')]
+
+    revision = models.ForeignKey(
+        ChapterRevision,
+        on_delete=models.CASCADE,
+        related_name='quiz_questions',
+        verbose_name=_('Revision')
+    )
+    order = models.IntegerField(help_text="1 through 5")
+
+    question_text = models.TextField(verbose_name=_('Question'))
+    option_a = models.CharField(max_length=300)
+    option_b = models.CharField(max_length=300)
+    option_c = models.CharField(max_length=300)
+    option_d = models.CharField(max_length=300)
+    correct_option = models.CharField(max_length=1, choices=OPTION_CHOICES)
+    explanation = models.TextField(
+        blank=True,
+        help_text="Short explanation shown after submission, right or wrong"
+    )
+
+    selected_option = models.CharField(
+        max_length=1, choices=OPTION_CHOICES, null=True, blank=True,
+        help_text="Filled in when the user submits the quiz"
+    )
+    is_correct = models.BooleanField(null=True, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'users_revision_quiz_question'
+        verbose_name = _('Revision Quiz Question')
+        verbose_name_plural = _('Revision Quiz Questions')
+        ordering = ['revision', 'order']
+        unique_together = ['revision', 'order']
+
+    def __str__(self):
+        return f"Q{self.order} - {self.revision}"
+
+    
 class WeeklyLeaderboardCache(models.Model):
-    """
-    Cached weekly leaderboard data for performance.
-    Updated daily via cron job or task completion.
-    """
+    
     user = models.ForeignKey(
         UserProfile,
         on_delete=models.CASCADE,
@@ -1605,9 +1649,7 @@ from django.dispatch import receiver
 
 @receiver(post_save, sender=Task)
 def update_leaderboard_on_task_completion(sender, instance, created, **kwargs):
-    """
-    Update leaderboard when a task is marked as completed.
-    """
+   
     if instance.is_completed:
         try:
             from django.db import transaction
@@ -1625,14 +1667,26 @@ def update_leaderboard_on_task_completion(sender, instance, created, **kwargs):
                 update_leaderboard_for_user(instance.user, week_start)
         except Exception as e:
             print(f"Leaderboard signal error: {e}")
+def _compute_revision_hours(chapter):
+    """
+    Shared by manage_chapter_revisions (revision #1) and
+    _schedule_next_revision (revisions #2-5) so both compute hours
+    identically: 50% of the chapter's total sub-topic hours, clamped.
+    """
+    chapter_total_hours = ChapterSubTopic.objects.filter(
+        chapter=chapter
+    ).aggregate(total=models.Sum('estimated_hours'))['total']
+    chapter_total_hours = float(chapter_total_hours or 0)
 
-def _find_next_available_revision_slot(user, candidate_date, exclude_dates=None, max_per_day=2):
-    """
-    Walks forward from candidate_date until it finds a day where this
-    user has fewer than max_per_day active (PENDING/DUE) revisions
-    already scheduled. exclude_dates lets a single call site reserve
-    dates for revisions it hasn't saved to the DB yet.
-    """
+    revision_hours = chapter_total_hours * ChapterRevision.REVISION_HOURS_FRACTION
+    revision_hours = max(
+        ChapterRevision.REVISION_HOURS_MIN,
+        min(ChapterRevision.REVISION_HOURS_MAX, revision_hours)
+    )
+    return round(revision_hours, 1)
+
+def _find_next_available_revision_slot(user, candidate_date, exclude_dates=None, max_per_day=1):
+    
     exclude_dates = exclude_dates or set()
     while (
         candidate_date in exclude_dates
@@ -1644,13 +1698,35 @@ def _find_next_available_revision_slot(user, candidate_date, exclude_dates=None,
     ):
         candidate_date += timedelta(days=1)
     return candidate_date
+
+def _schedule_next_revision(revision, completion_date):
+    
+    if revision.revision_number >= 5:
+        return None
+
+    next_number = revision.revision_number + 1
+
+    already_exists = ChapterRevision.objects.filter(
+        user=revision.user, chapter=revision.chapter, revision_number=next_number
+    ).exists()
+    if already_exists:
+        return None
+
+    gap_days = ChapterRevision.REVISION_OFFSETS[revision.revision_number]
+    candidate = completion_date + timedelta(days=gap_days)
+    candidate = _find_next_available_revision_slot(revision.user, candidate)
+
+    return ChapterRevision.objects.create(
+        user=revision.user,
+        chapter=revision.chapter,
+        revision_number=next_number,
+        scheduled_date=candidate,
+        estimated_hours=_compute_revision_hours(revision.chapter),
+        status=RevisionStatusChoices.PENDING,
+    )
+
 def _cascade_adjust_subsequent_revisions(revision, effective_today):
-    """
-    After a revision's scheduled_date is pushed forward, walk its later
-    siblings (same user+chapter, higher revision_number, still PENDING)
-    and push any that now collide with or precede the updated date, so
-    Day+1/+3/+7/+14/+30 ordering never inverts.
-    """
+   
     later = ChapterRevision.objects.filter(
         user=revision.user,
         chapter=revision.chapter,
@@ -1669,26 +1745,46 @@ def _cascade_adjust_subsequent_revisions(revision, effective_today):
             cursor_date = new_date
         else:
             cursor_date = nxt.scheduled_date
+
+
+def _apply_revision_rating(revision, rating, effective_today):
+    
+    revision.difficulty_rating = rating
+    revision.save(update_fields=['difficulty_rating', 'updated_at'])
+
+    next_revision = ChapterRevision.objects.filter(
+        user=revision.user,
+        chapter=revision.chapter,
+        revision_number=revision.revision_number + 1,
+        status=RevisionStatusChoices.PENDING,
+    ).first()
+
+    if not next_revision:
+        return None
+
+    if rating == 'MEDIUM':
+        return next_revision
+
+    if rating == 'HARD':
+        new_interval = ChapterRevision.HARD_RESET_INTERVAL_DAYS
+    else:
+        original_interval = (next_revision.scheduled_date - revision.scheduled_date).days
+        original_interval = max(original_interval, 1)
+        new_interval = original_interval * 2
+
+    candidate_date = effective_today + timedelta(days=new_interval)
+    new_date = _find_next_available_revision_slot(revision.user, candidate_date)
+
+    next_revision.scheduled_date = new_date
+    next_revision.save(update_fields=['scheduled_date', 'updated_at'])
+
+    _cascade_adjust_subsequent_revisions(next_revision, effective_today)
+
+    return next_revision
+
+
 def _get_next_upcoming_revision(user, today, exclude_chapter_ids=None):
-    """
-    Single soonest still-PENDING revision scheduled strictly in the
-    future (scheduled_date > today). Deliberately excludes DUE
-    revisions - those are already surfaced through the normal
-    _get_due_revisions() flow for today's plan, so pulling them in here
-    too would double-offer the same work.
-
-    exclude_chapter_ids lets a caller (e.g. the extra-revision "pull
-    forward" flow) keep chapters already revised today out of the pool,
-    so the same chapter never gets offered twice in one day - falling
-    through to the next-soonest DIFFERENT chapter instead, or None if
-    every remaining upcoming revision belongs to a chapter already
-    covered today.
-
-    `today` is passed in rather than computed here (e.g. via
-    timezone.localtime().date()) so this stays consistent with
-    get_effective_today()'s 4 AM cutover logic in views.py, without
-    creating a models.py -> views.py import.
-    """
+   
     qs = ChapterRevision.objects.filter(
         user=user,
         status=RevisionStatusChoices.PENDING,
@@ -1704,12 +1800,7 @@ def _get_next_upcoming_revision(user, today, exclude_chapter_ids=None):
 
 
 def _get_chapters_revised_today(user, today):
-    """
-    Chapter IDs whose revision was completed today - used to exclude
-    those chapters from the "pull an upcoming revision forward" offer,
-    so a chapter already revised today never gets suggested a second
-    time via the same-day extra-revision flow.
-    """
+    
     return set(
         ChapterRevision.objects.filter(
             user=user,
@@ -1720,27 +1811,6 @@ def _get_chapters_revised_today(user, today):
 
 @receiver(post_save, sender=UserChapterProgress)
 def manage_chapter_revisions(sender, instance, created, **kwargs):
-    """
-    Spaced-repetition scheduling - fires on every UserChapterProgress
-    save, from ANY call site (task-completion path in users/views.py
-    and users/models.py, or the onboarding "mark as completed" path in
-    save_all_chapters). This is the single place revisions get created,
-    so no call site can forget to schedule them.
-
-    - status == 'Completed' and this chapter has no ChapterRevision rows
-      yet for this user -> create all 5 (Day+1/+3/+7/+14/+30), each
-      costing a flat 50% of the chapter's total estimated hours
-      (clamped). Existence-checked rather than transition-checked, so
-      this is idempotent no matter how many times the row is saved.
-
-    - status != 'Completed' (a regression from Completed back to
-      Partial/Not_Started - the reconciliation logic in
-      users/views.py:_get_chapter_progress_table can trigger this if
-      sub-topic data disagrees with the chapter-level status) -> cancel
-      any revisions still PENDING/DUE for that chapter. Revisions that
-      are already COMPLETED are left alone; that history is real and
-      shouldn't be erased by a later status wobble.
-    """
     try:
         if instance.status == 'Completed':
             already_scheduled = ChapterRevision.objects.filter(
@@ -1766,23 +1836,17 @@ def manage_chapter_revisions(sender, instance, created, **kwargs):
                 else timezone.localtime().date()
             )
 
-            claimed_dates = set()
-            revisions = []
-            for idx, offset in enumerate(ChapterRevision.REVISION_OFFSETS):
-                candidate = completion_date + timedelta(days=offset)
-                candidate = _find_next_available_revision_slot(
-                    instance.user, candidate, exclude_dates=claimed_dates
-                )
-                claimed_dates.add(candidate)
-                revisions.append(ChapterRevision(
-                    user=instance.user,
-                    chapter=instance.chapter,
-                    revision_number=idx + 1,
-                    scheduled_date=candidate,
-                    estimated_hours=revision_hours,
-                    status=RevisionStatusChoices.PENDING,
-                ))
-            ChapterRevision.objects.bulk_create(revisions, ignore_conflicts=True)
+            candidate = completion_date + timedelta(days=ChapterRevision.REVISION_OFFSETS[0])
+            candidate = _find_next_available_revision_slot(instance.user, candidate)
+
+            ChapterRevision.objects.create(
+                user=instance.user,
+                chapter=instance.chapter,
+                revision_number=1,
+                scheduled_date=candidate,
+                estimated_hours=revision_hours,
+                status=RevisionStatusChoices.PENDING,
+            )
         else:
             ChapterRevision.objects.filter(
                 user=instance.user,

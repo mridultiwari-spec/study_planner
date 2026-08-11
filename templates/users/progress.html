@@ -241,28 +241,6 @@
                             <h3><i class="fas fa-clipboard-list"></i> Today's Plan</h3>
                             <span class="plan-date">{{ today|date:"l, M d" }}</span>
                         </div>
-                        <!-- <div class="plan-actions">
-                            {% if has_full_plan %}
-                            <button class="btn-regenerate" onclick="regeneratePlan()">
-                                <i class="fas fa-sync-alt"></i> Regenerate
-                            </button>
-                            <button class="btn-generate-plan" onclick="changeMood()"
-                                style="background: linear-gradient(135deg, #FF6584, #FFA94D);">
-                                <i class="fas fa-smile"></i> Change Mood
-                            </button>
-                            {% elif has_mood %}
-                            <button class="btn-generate-plan" onclick="generateFullPlan()">
-                                <i class="fas fa-magic"></i> Generate Plan
-                            </button>
-                            <button class="btn-regenerate" onclick="changeMood()">
-                                <i class="fas fa-smile"></i> Change Mood
-                            </button>
-                            {% else %}
-                            <button class="btn-generate-plan" onclick="showMoodModal()">
-                                <i class="fas fa-plus-circle"></i> Generate Plan
-                            </button>
-                            {% endif %}
-                        </div> -->
                     </div>
 
                     <div class="plan-content">
@@ -285,26 +263,6 @@
                                     </div>
                                 </div>
                             </div>
-
-                            <!-- <div class="mood-card">
-                                <div class="mood-header">
-                                    <span class="mood-label-text">Energy Level</span>
-                                </div>
-                                <div class="energy-display">
-                                    <div class="energy-stars">
-                                        {% for i in "12345"|make_list %}
-                                        {% if forloop.counter <= energy_level %}
-                                        <i class="fas fa-star"></i>
-                                        {% elif forloop.counter == energy_level|add:1 and energy_level|floatformat:0 != energy_level|floatformat:1 %}
-                                        <i class="fas fa-star-half-alt"></i>
-                                        {% else %}
-                                        <i class="far fa-star"></i>
-                                        {% endif %}
-                                        {% endfor %}
-                                    </div>
-                                    <span class="energy-text">{{ energy_level|default:"0" }} / 5</span>
-                                </div>
-                            </div> -->
 
                             <div class="mood-card">
                                 <div class="mood-header">
@@ -341,10 +299,6 @@
                                 {% if has_full_plan and tasks %}
                                     {% for task in tasks %}
                                     <div class="task-item {% if task.is_completed %}completed{% elif task.status == 'OVERDUE' %}overdue{% else %}pending{% endif %}">
-                                        <!-- <div class="task-checkbox">
-                                            <input type="checkbox" id="task_{{ task.id }}" {% if task.is_completed %}checked{% endif %} onchange="toggleTask({{ task.id }})">
-                                            <label for="task_{{ task.id }}"></label>
-                                        </div> -->
                                         <div class="task-content">
                                             <span class="task-title">{{ task.title }}</span>
                                             <span class="task-meta">
@@ -390,7 +344,6 @@
                 style="width: 60px; height: 60px; border: 4px solid var(--border-soft); border-top: 4px solid var(--primary); border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 1rem;">
             </div>
             <h3 style="color: var(--white); font-size: 1.2rem; margin-bottom: 0.5rem;">Generating Your Plan</h3>
-            <!-- <p style="color: var(--gray); font-size: 0.9rem;">Our AI is creating the perfect study plan for you...</p> -->
             <div
                 style="margin-top: 1rem; width: 200px; height: 4px; background: var(--border-soft); border-radius: 4px; overflow: hidden; margin: 0.5rem auto;">
                 <div id="loaderProgress"
@@ -414,7 +367,7 @@
         <div class="modal-box mood-modal">
             <div class="modal-icon mood-icon">🌤️</div>
             <div class="modal-title">How are you feeling today?</div>
-            <div class="modal-message">Choose your mood and we'll create the perfect plan for you!</div>
+            <div class="modal-message">Choose your energy level and we'll create the perfect plan for you!</div>
             <form id="moodForm" onsubmit="submitMood(event)">
                 {% csrf_token %}
                 <div class="mood-options">
@@ -430,7 +383,7 @@
                 </div>
                 <div class="modal-actions">
                     <button type="submit" class="btn btn-primary" id="saveMoodBtn" disabled>
-                        <i class="fas fa-check"></i> Save Mood
+                        <i class="fas fa-check"></i> Save Energy
                     </button>
                 </div>
             </form>
@@ -440,7 +393,7 @@
     <div class="modal-overlay" id="moodConfirmationModal">
         <div class="modal-box mood-confirmation-modal">
             <div class="modal-icon mood-icon">🤔</div>
-            <div class="modal-title">Mood-Based Plan Adjustment</div>
+            <div class="modal-title">Energy-Based Plan Adjustment</div>
             <div class="confirmation-content">
                 <div class="mood-summary">
                     <div class="mood-badge">
@@ -525,11 +478,11 @@
             <div class="modal-actions regenerate-actions">
                 <button class="btn btn-secondary" onclick="closeRegenerateModal()">Cancel</button>
                 <button class="btn btn-primary" onclick="regenerateWithSameMood()">
-                    <i class="fas fa-sync-alt"></i> Use Same Mood
+                    <i class="fas fa-sync-alt"></i> Use Same Energy
                 </button>
                 <button class="btn btn-primary" onclick="regenerateWithNewMood()"
                     style="background: linear-gradient(135deg, #6C63FF, #FF6584);">
-                    <i class="fas fa-smile"></i> Change Mood & Regenerate
+                    <i class="fas fa-smile"></i> Change Energy & Regenerate
                 </button>
             </div>
         </div>
@@ -763,7 +716,7 @@
             .catch(error => {
                 console.error('Error:', error);
                 hideLoader();
-                if (error.message !== 'Mood save failed') {
+                if (error.message !== 'Energy save failed') {
                     showToast('❌ Something went wrong.', 'error');
                     btn.innerHTML = originalText;
                     btn.disabled = false;
@@ -816,7 +769,7 @@
                     showToast('❌ ' + data.message, 'error');
                     btn.innerHTML = originalText;
                     btn.disabled = false;
-                    throw new Error('Mood save failed');
+                    throw new Error('Energy save failed');
                 }
             })
             .then(response => response.json())
@@ -838,7 +791,7 @@
             .catch(error => {
                 console.error('Error:', error);
                 hideLoader();
-                if (error.message !== 'Mood save failed') {
+                if (error.message !== 'Energy save failed') {
                     showToast('❌ Something went wrong.', 'error');
                     btn.innerHTML = originalText;
                     btn.disabled = false;
@@ -1150,9 +1103,6 @@
         console.log('%c📊 MyApp - Progress Dashboard', 'font-size: 20px; font-weight: bold; color: #6C63FF;');
         console.log('%cTrack your study journey!', 'font-size: 14px; color: #6B6B8A;');
     </script>
-    <!-- ============================================================
-     PLAN GENERATION STATUS POLLER - Stops when plan is ready
-     ============================================================ -->
 {% if user.is_authenticated %}
 <script>
 (function() {
