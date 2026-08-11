@@ -5,16 +5,11 @@ from django.utils import timezone
 from datetime import date, timedelta
 
 
+
 class CustomUserManager(BaseUserManager):
-    """
-    Custom user manager where email is the unique identifier
-    for authentication instead of username.
-    """
     
     def create_user(self, email, password=None, **extra_fields):
-        """
-        Create and save a user with the given email and password.
-        """
+        
         if not email:
             raise ValueError(_('The Email field must be set'))
         
@@ -25,9 +20,7 @@ class CustomUserManager(BaseUserManager):
         return user
     
     def create_superuser(self, email, password=None, **extra_fields):
-        """
-        Create and save a superuser with the given email and password.
-        """
+        
         extra_fields.setdefault('is_staff', True)
         extra_fields.setdefault('is_superuser', True)
         extra_fields.setdefault('is_active', True)
@@ -206,7 +199,6 @@ class UserProfile(models.Model):
         verbose_name=_('Coaching Name')
     )
     
-    # FIXED: Removed choices, storing raw string
     coaching_batch = models.CharField(
         max_length=100,
         blank=True,
@@ -1397,16 +1389,14 @@ class ChapterRevision(models.Model):
         verbose_name=_('Difficulty Rating'),
         help_text="User's post-completion recall rating. Drives the interval for the NEXT revision of this chapter."
     )
-    difficulty_rating = models.CharField(
-        max_length=10,
-        choices=[('HARD', 'Hard'), ('MEDIUM', 'Medium'), ('EASY', 'Easy')],
-        null=True,
-        blank=True,
-        verbose_name=_('Difficulty Rating'),
-        help_text="User's post-completion recall rating. Drives the interval for the NEXT revision of this chapter."
+    rated_at = models.DateTimeField(
+        null=True, blank=True,
+        verbose_name=_('Rated At'),
+        help_text="Timestamp when difficulty_rating was set - independent of updated_at, "
+                   "which bumps on unrelated saves (e.g. mark_incomplete). Used by burnout "
+                   "Signal 3's 7-day window so it isn't polluted by incidental row touches."
     )
 
-    # --- Revision quiz (5 MCQs) ---
     QUIZ_STATUS_CHOICES = [
         ('NOT_STARTED', 'Not Started'),
         ('GENERATING', 'Generating'),
@@ -1668,11 +1658,7 @@ def update_leaderboard_on_task_completion(sender, instance, created, **kwargs):
         except Exception as e:
             print(f"Leaderboard signal error: {e}")
 def _compute_revision_hours(chapter):
-    """
-    Shared by manage_chapter_revisions (revision #1) and
-    _schedule_next_revision (revisions #2-5) so both compute hours
-    identically: 50% of the chapter's total sub-topic hours, clamped.
-    """
+    
     chapter_total_hours = ChapterSubTopic.objects.filter(
         chapter=chapter
     ).aggregate(total=models.Sum('estimated_hours'))['total']
@@ -1750,7 +1736,8 @@ def _cascade_adjust_subsequent_revisions(revision, effective_today):
 def _apply_revision_rating(revision, rating, effective_today):
     
     revision.difficulty_rating = rating
-    revision.save(update_fields=['difficulty_rating', 'updated_at'])
+    revision.rated_at = timezone.now()
+    revision.save(update_fields=['difficulty_rating', 'rated_at', 'updated_at'])
 
     next_revision = ChapterRevision.objects.filter(
         user=revision.user,
@@ -1855,3 +1842,116 @@ def manage_chapter_revisions(sender, instance, created, **kwargs):
             ).update(status=RevisionStatusChoices.CANCELLED)
     except Exception as e:
         print(f"Chapter revision scheduling error: {e}")
+
+
+class BurnoutSignalSnapshot(models.Model):
+    user = models.ForeignKey(
+        UserProfile, on_delete=models.CASCADE, related_name='burnout_snapshots'
+    )
+    date = models.DateField()
+
+    signal_1_drained_streak = models.BooleanField(default=False)
+    signal_2_low_completion_streak = models.BooleanField(default=False)
+    signal_3_hard_rating_spike = models.BooleanField(default=False)
+
+    drained_streak_days = models.IntegerField(default=0)
+    low_completion_streak_days = models.IntegerField(default=0)
+    hard_rating_percent_7d = models.DecimalField(
+        max_digits=5, decimal_places=1, null=True, blank=True
+    )
+    hard_rating_sample_size_7d = models.IntegerField(default=0)
+
+    active_signal_count = models.IntegerField(default=0)
+    tier = models.IntegerField(default=0, help_text="0=none, 1=Watch, 2=Soft Touch, 3=Recovery Suggested")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'users_burnout_signal_snapshot'
+        unique_together = ['user', 'date']
+        ordering = ['-date']
+        indexes = [
+            models.Index(fields=['user', 'date']),
+            models.Index(fields=['user', 'tier']),
+        ]
+
+    def __str__(self):
+        return f"{self.user.full_name} - {self.date} - Tier {self.tier}"
+
+
+class RecoveryWeekState(models.Model):
+   
+    STATUS_CHOICES = [
+        ('OFFERED', 'Offered'),
+        ('ACTIVE', 'Active'),
+        ('COMPLETED', 'Completed'),
+        ('DECLINED', 'Declined'),
+    ]
+    EXIT_REASON_CHOICES = [
+        ('DAYS_COMPLETED', '7 Days Completed'),
+        ('STEADY_STREAK', '3 Consecutive Steady Check-ins'),
+        ('MANUAL', 'Manually Ended'),
+    ]
+
+    user = models.ForeignKey(
+        UserProfile, on_delete=models.CASCADE, related_name='recovery_weeks'
+    )
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='OFFERED')
+    start_date = models.DateField(null=True, blank=True)
+    end_date = models.DateField(null=True, blank=True)
+    exit_reason = models.CharField(
+        max_length=20, choices=EXIT_REASON_CHOICES, null=True, blank=True
+    )
+    offered_at = models.DateTimeField(null=True, blank=True)
+    responded_at = models.DateTimeField(null=True, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'users_recovery_week_state'
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['user', 'status']),
+        ]
+
+    def __str__(self):
+        return f"{self.user.full_name} - {self.status} ({self.start_date or '-'})"
+
+    CUTOVER_HOUR = 4
+    @property
+    def day_number(self):
+        """1-indexed day count for 'Recovery Week · Day N of 7' UI."""
+        if self.status != 'ACTIVE' or not self.start_date:
+            return None
+        now = timezone.localtime()
+        cutover = now.replace(hour=4, minute=0, second=0, microsecond=0)
+        today = (now - timedelta(days=1)).date() if now < cutover else now.date()
+        return min(7, (today - self.start_date).days + 1)
+
+
+class TierNotificationLog(models.Model):
+    
+    RESPONSE_CHOICES = [
+        ('ACCEPTED', 'Accepted'),
+        ('DISMISSED', 'Dismissed'),
+    ]
+
+    user = models.ForeignKey(
+        UserProfile, on_delete=models.CASCADE, related_name='tier_notifications'
+    )
+    tier = models.IntegerField()
+    shown_at = models.DateTimeField(auto_now_add=True)
+    dismissed_at = models.DateTimeField(null=True, blank=True)
+    response = models.CharField(max_length=20, choices=RESPONSE_CHOICES, null=True, blank=True)
+    resolved = models.BooleanField(default=False)
+
+    class Meta:
+        db_table = 'users_tier_notification_log'
+        ordering = ['-shown_at']
+        indexes = [
+            models.Index(fields=['user', 'resolved']),
+        ]
+
+    def __str__(self):
+        return f"{self.user.full_name} - Tier {self.tier} - {'resolved' if self.resolved else 'pending'}"

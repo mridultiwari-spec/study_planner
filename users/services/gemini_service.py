@@ -74,7 +74,8 @@ class GeminiPlanGenerator:
                        yesterday_summary=None, mood=None, adjusted_hours=None,
                        completed_tasks=None, completed_hours=0,
                        syllabus_forecast=None, subject_stats=None,
-                       regeneration_reason=None, has_scheduled_revisions=False):
+                       regeneration_reason=None, has_scheduled_revisions=False,
+                       recovery_week_active=False):
         """
         Generate a study plan using Gemini API.
 
@@ -112,7 +113,7 @@ class GeminiPlanGenerator:
             backlog_items or [], yesterday_summary, mood, adjusted_hours,
             completed_tasks, completed_hours, syllabus_forecast,
             subject_snapshot, yesterday_subjects, regeneration_reason,
-            has_scheduled_revisions,
+            has_scheduled_revisions, recovery_week_active,
         )
 
         print("\n" + "=" * 80)
@@ -276,7 +277,7 @@ class GeminiPlanGenerator:
                        yesterday_summary, mood, adjusted_hours, completed_tasks,
                        completed_hours, syllabus_forecast, subject_snapshot,
                        yesterday_subjects, regeneration_reason=None,
-                       has_scheduled_revisions=False):
+                       has_scheduled_revisions=False, recovery_week_active=False):
         """
         Build the prompt for Gemini API. Framed around one goal: the
         student finishes the WHOLE syllabus, across every subject, before
@@ -340,6 +341,17 @@ Student: {user_profile.get_academic_status_display()} | Coaching: {coaching_name
                 "'revision', 'recap', or 'revise previous chapter' tasks; focus "
                 "entirely on new learning/practice from the pending chapters and "
                 "backlog below.\n"
+            )
+
+        if recovery_week_active:
+            prompt += (
+                "\nRECOVERY WEEK ACTIVE: This student opted into a lighter, "
+                "supportive recovery week. Do NOT introduce any brand-new "
+                "chapter or topic they haven't started before -- only REVISE "
+                "or PRACTICE tasks on material with at least some prior "
+                "progress. Avoid HARD-difficulty content, and do not generate "
+                "anything resembling a full mock/practice exam. Keep the tone "
+                "of 'mood_note' calm, supportive, and low-pressure.\n"
             )
 
         if completed_tasks and completed_tasks.get('tasks'):

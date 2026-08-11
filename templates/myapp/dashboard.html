@@ -58,6 +58,30 @@
                 </button>
             </div>
         </aside>
+        {% if recovery_active %}
+        <div class="recovery-week-banner">
+            <div class="recovery-banner-text">
+                <i class="fas fa-heart"></i>
+                <span>Recovery Week · Day {{ recovery_day }} of 7</span>
+            </div>
+            <button class="btn-dashboard-action" onclick="endRecoveryWeek()">
+                End Recovery Week
+            </button>
+        </div>
+        {% endif %}
+
+        {% if show_burnout_card and not recovery_active %}
+        <div class="burnout-notification-card" id="burnoutCard">
+            {% if burnout_card_tier == 2 %}
+            <p>How's the planner working for you lately?</p>
+            <button onclick="dismissBurnoutCard(2)">Dismiss</button>
+            {% elif burnout_card_tier == 3 %}
+            <p>It looks like the last few days have been tough. Want to try a lighter Recovery Week?</p>
+            <button onclick="startRecoveryWeek()">Start Recovery Week</button>
+            <button onclick="dismissBurnoutCard(3)">Not now</button>
+            {% endif %}
+        </div>
+        {% endif %}
 
         <main class="main-content">
             <header class="main-header">
@@ -86,15 +110,18 @@
                     </div>
                 </div>
                 <div class="stat-card">
-                    <div class="stat-icon"
-                        style="background: linear-gradient(135deg, rgba(76, 175, 80, 0.2), rgba(76, 175, 80, 0.05)); color: #4CAF50;">
+                    <div class="stat-icon" style="background: linear-gradient(135deg, rgba(76, 175, 80, 0.2), rgba(76, 175, 80, 0.05)); color: #4CAF50; font-size: 1.4rem;">
+                        {% if has_mood %}
+                        {{ mood_emoji }}
+                        {% else %}
                         <i class="fas fa-smile"></i>
+                        {% endif %}
                     </div>
                     <div class="stat-info">
                         <p style="font-size: 0.7rem; color: var(--gray);">Current Energy </br></p>
                         <span class="stat-number" style="font-size: 1.5rem; font-weight: 800; color: var(--white);">
                             {% if has_mood %}
-                            {{ mood_emoji|default:"😊" }} {{ mood_display|default:"Not Set" }}
+                            {{ mood_display|default:"Not Set" }}
                             {% else %}
                             Not Set
                             {% endif %}
@@ -195,21 +222,21 @@
                                             <i class="fas fa-brain"></i> Revision
                                         </span>
                                         {% else %}
-<span class="task-badge 
-{% if task.ai_recommendation.is_custom %}custom
-{% elif 'LEARN' in task.title %}learn
-{% elif 'PRACTICE' in task.title %}practice
-{% elif 'REVISE' in task.title %}revise
-{% elif 'REVIEW' in task.title %}review
-{% else %}learn{% endif %}">
-    {% if task.ai_recommendation.is_custom %}Custom Task
-    {% elif 'LEARN' in task.title %}Learn
-    {% elif 'PRACTICE' in task.title %}Practice
-    {% elif 'REVISE' in task.title %}Revise
-    {% elif 'REVIEW' in task.title %}Review
-    {% else %}Task{% endif %}
-</span>
-{% endif %}
+                                        <span class="task-badge 
+                                        {% if task.ai_recommendation.is_custom %}custom
+                                        {% elif 'LEARN' in task.title %}learn
+                                        {% elif 'PRACTICE' in task.title %}practice
+                                        {% elif 'REVISE' in task.title %}revise
+                                        {% elif 'REVIEW' in task.title %}review
+                                        {% else %}learn{% endif %}">
+                                        {% if task.ai_recommendation.is_custom %}Custom Task
+                                        {% elif 'LEARN' in task.title %}Learn
+                                        {% elif 'PRACTICE' in task.title %}Practice
+                                        {% elif 'REVISE' in task.title %}Revise
+                                        {% elif 'REVIEW' in task.title %}Review
+                                        {% else %}Task{% endif %}
+                                        </span>
+                                        {% endif %}
                                     </div>
 
                                     {% if task.description %}

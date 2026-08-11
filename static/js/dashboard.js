@@ -1239,7 +1239,61 @@
         btn.disabled = false;
       });
   }
+function dismissBurnoutCard(tier) {
+    const csrfToken = getCsrfToken();
+    fetch("/api/burnout/dismiss-card/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
+      body: JSON.stringify({ tier: tier }),
+    })
+      .then((r) => r.json())
+      .then(() => {
+        document.getElementById("burnoutCard")?.remove();
+      })
+      .catch((e) => console.error("Dismiss burnout card error:", e));
+}
 
+function startRecoveryWeek() {
+    const csrfToken = getCsrfToken();
+    showLoader();
+    fetch("/api/burnout/start-recovery/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
+      body: JSON.stringify({}),
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        hideLoader();
+        if (data.status === "success") {
+          showToast("Recovery Week started. Take it easy this week 💛", "success");
+          setTimeout(() => window.location.reload(), 1000);
+        } else {
+          showToast("❌ " + (data.message || "Something went wrong"), "error");
+        }
+      });
+}
+
+function endRecoveryWeek() {
+    const csrfToken = getCsrfToken();
+    showLoader();
+    fetch("/api/burnout/end-recovery/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
+      body: JSON.stringify({}),
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        hideLoader();
+        if (data.status === "success") {
+          showToast("Recovery Week ended.", "info");
+          setTimeout(() => window.location.reload(), 1000);
+        }
+      });
+}
+
+  window.dismissBurnoutCard = dismissBurnoutCard;
+  window.startRecoveryWeek = startRecoveryWeek;
+  window.endRecoveryWeek = endRecoveryWeek;
   window.showLogoutModal = showLogoutModal;
   window.closeLogoutModal = closeLogoutModal;
   window.confirmLogout = confirmLogout;

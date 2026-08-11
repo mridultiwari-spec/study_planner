@@ -6,7 +6,8 @@ from .models import (
     CustomUser, UserProfile, Subject, Chapter, UserChapterProgress,
     ChapterSubTopic, UserSubTopicProgress, DailyHistory,
     Plan, Task, Backlog, WeeklyLeaderboardCache, ChapterRevision,
-    RevisionQuizQuestion,
+    RevisionQuizQuestion, BurnoutSignalSnapshot, RecoveryWeekState,
+    TierNotificationLog,
     MoodChoices, PlanStatusChoices, TaskStatusChoices,
     BacklogPriorityChoices, BacklogStatusChoices, RevisionStatusChoices
 )
@@ -340,14 +341,7 @@ class ChapterSubTopicAdmin(admin.ModelAdmin):
 
 @admin.register(UserChapterProgress)
 class UserChapterProgressAdmin(admin.ModelAdmin):
-    """
-    User Chapter Progress Admin Configuration - ALL fields visible
-
-    Includes the spaced-repetition mirror fields (revision_count,
-    last_revision_date) that live on this model alongside status -
-    these were previously missing from the admin even though the model
-    has had them for a while.
-    """
+    
     list_display = (
         'id',
         'user',
@@ -922,6 +916,47 @@ class WeeklyLeaderboardCacheAdmin(admin.ModelAdmin):
             'classes': ('collapse',)
         })
     )
+
+@admin.register(BurnoutSignalSnapshot)
+class BurnoutSignalSnapshotAdmin(admin.ModelAdmin):
+    list_display = (
+        'id', 'user', 'date', 'tier', 'active_signal_count',
+        'signal_1_drained_streak', 'signal_2_low_completion_streak',
+        'signal_3_hard_rating_spike', 'drained_streak_days',
+        'low_completion_streak_days', 'hard_rating_percent_7d',
+        'hard_rating_sample_size_7d', 'created_at',
+    )
+    list_filter = ('tier', 'date')
+    search_fields = ('user__user__email',)
+    ordering = ('-date',)
+    raw_id_fields = ('user',)
+    readonly_fields = ('created_at',)
+
+
+@admin.register(RecoveryWeekState)
+class RecoveryWeekStateAdmin(admin.ModelAdmin):
+    list_display = (
+        'id', 'user', 'status', 'start_date', 'end_date',
+        'exit_reason', 'offered_at', 'responded_at', 'created_at',
+    )
+    list_filter = ('status', 'exit_reason')
+    search_fields = ('user__user__email',)
+    ordering = ('-created_at',)
+    raw_id_fields = ('user',)
+    readonly_fields = ('created_at', 'updated_at')
+
+
+@admin.register(TierNotificationLog)
+class TierNotificationLogAdmin(admin.ModelAdmin):
+    list_display = (
+        'id', 'user', 'tier', 'shown_at', 'dismissed_at',
+        'response', 'resolved',
+    )
+    list_filter = ('tier', 'resolved', 'response')
+    search_fields = ('user__user__email',)
+    ordering = ('-shown_at',)
+    raw_id_fields = ('user',)
+    readonly_fields = ('shown_at',)
 
 
 admin.site.site_header = 'MyApp Administration'

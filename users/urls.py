@@ -35,4 +35,8 @@ urlpatterns = [
     path('revisions/', views.revisions_view, name='revisions'),
     path('api/custom-task/add/', views.add_custom_task_api, name='add_custom_task_api'),
     path('api/chapters-for-subject/', views.get_chapters_for_subject_api, name='get_chapters_for_subject_api'),
+    path('burnout/status/', views.burnout_status_api, name='burnout_status_api'),
+    path('burnout/dismiss-card/', views.dismiss_burnout_card_api, name='dismiss_burnout_card_api'),
+    path('burnout/recovery/start/', views.start_recovery_week_api, name='start_recovery_week_api'),
+    path('burnout/recovery/end/', views.end_recovery_week_api, name='end_recovery_week_api'),
 ]

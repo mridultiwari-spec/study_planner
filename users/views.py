@@ -33,12 +33,7 @@ MAX_REVISIONS_PER_DAY = 1
 
 
 def get_effective_today():
-    """
-    Single source of truth for 'what day is it, app-wise'.
-    Before 4:00 AM local time we are still logically inside the previous
-    calendar day - no new Plan should be offered, no new day considered
-    'closeable' yet.
-    """
+   
     now = timezone.localtime()
     cutover = now.replace(hour=CUTOVER_HOUR, minute=0, second=0, microsecond=0)
     if now < cutover:
@@ -46,11 +41,7 @@ def get_effective_today():
     return now.date()
 
 def _get_hours_left_before_cutover():
-    """
-    Hours remaining (nearest 0.5) before the next 4:00 AM cutover.
-    Shared by calculate_hours_api and the extra-revision APIs so the
-    two paths can't drift apart.
-    """
+   
     now = timezone.localtime()
     cutover = now.replace(hour=CUTOVER_HOUR, minute=0, second=0, microsecond=0)
     if now < cutover:
@@ -61,23 +52,13 @@ def _get_hours_left_before_cutover():
     return round(hours_left * 2) / 2
 
 def get_week_start(ref_date):
-    """
-    Sunday-start week boundary. Sunday -> itself, Monday -> previous Sunday,
-    Saturday -> the Sunday six days earlier.
-    """
+    
     days_since_sunday = (ref_date.weekday() + 1) % 7
     return ref_date - timedelta(days=days_since_sunday)
 
 
 def get_weekly_summary(profile, effective_today):
-    """
-    Sunday -> Saturday rollup, computed live from Plan/Task each time it's
-    needed. No separate weekly table required.
-    
-    Returns:
-        - weekly_hours: Actual hours completed (not planned)
-        - days_studied: Number of days with at least 1 completed task
-    """
+   
     week_start = get_week_start(effective_today)
     week_end = week_start + timedelta(days=6)
 
@@ -103,9 +84,7 @@ def get_weekly_summary(profile, effective_today):
 
 
 def create_or_update_daily_history(profile, plan, date_obj):
-    """
-    Create or update daily history for a specific date.
-    """
+   
     tasks = Task.objects.filter(plan=plan)
     total_tasks = tasks.count()
     completed_tasks = tasks.filter(is_completed=True).count()
@@ -156,11 +135,7 @@ def create_or_update_daily_history(profile, plan, date_obj):
 
 
 def _create_backlog_from_task(profile, plan, task, target_date):
-    """
-    Idempotently turn an incomplete task into a Backlog item.
-    get_or_create keyed on `task` means calling this twice for the same
-    task (e.g. sync runs on two page loads) never creates a duplicate.
-    """
+    
     recommendation = task.ai_recommendation or {}
     priority = recommendation.get('priority', BacklogPriorityChoices.MEDIUM)
     if priority not in dict(BacklogPriorityChoices.choices):
@@ -210,11 +185,7 @@ def _create_backlog_from_task(profile, plan, task, target_date):
 
 
 def _resolve_backlogs_for_subject_chapter(profile, subject, chapter_name, sub_topic_ids=None):
-    """
-    When new work covers a subject/chapter, close out any open backlog
-    items pointing at that same subject/chapter - the debt is caught up.
-    Uses sub-topic matching for better accuracy.
-    """
+    
     if not chapter_name:
         return 0
     
@@ -266,13 +237,7 @@ def _resolve_backlogs_for_subject_chapter(profile, subject, chapter_name, sub_to
     return updated_count
 
 def _reschedule_missed_revision(revision, effective_today):
-    """
-    A revision's Task never got completed before the day closed. Push
-    the SAME revision (same number, same hours) to the next free day
-    instead of leaving scheduled_date stuck in the past forever.
-    Unlinking task=None lets _get_due_revisions() treat it as fresh
-    once the new date arrives.
-    """
+   
     new_date = _find_next_available_revision_slot(
         revision.user, effective_today + timedelta(days=1)
     )
@@ -283,22 +248,7 @@ def _reschedule_missed_revision(revision, effective_today):
     _cascade_adjust_subsequent_revisions(revision, effective_today)
 
 def finalize_plan(profile, plan, effective_today):
-    """
-    Closes out one past, unfinalized plan:
-      1. snapshot it into DailyHistory (captures true end-of-day state)
-      2. turn incomplete tasks into Backlog items
-      3. archive the plan so it's never reprocessed again
-
-    Idempotent - safe to call even if it somehow runs twice, and has no
-    dependency on how many days old the plan is.
-
-    NOTE: incomplete revision tasks are deliberately skipped when
-    building backlog items (see the `chapter_revision` guard below) -
-    an unfinished revision rolls forward on its own via its
-    ChapterRevision.status staying DUE and scheduled_date being in the
-    past, so tomorrow's _get_due_revisions() picks it straight back up.
-    Turning it into a Backlog item too would double-track the same debt.
-    """
+    
     if plan.status == PlanStatusChoices.ARCHIVED:
         return
 
@@ -318,13 +268,7 @@ def finalize_plan(profile, plan, effective_today):
 
 
 def sync_user_progress(profile):
-    """
-    Walks EVERY past, unfinalized plan for this user - one day gap or
-    thirty - and closes each one out. This is the cron replacement: it
-    runs inline on any authenticated request. Cheap because ARCHIVED
-    plans are excluded from the query, so already-closed days are never
-    touched again.
-    """
+   
     effective_today = get_effective_today()
 
     unfinalized_plans = (
@@ -340,11 +284,7 @@ def sync_user_progress(profile):
 
 
 def handle_daily_history(request):
-    """
-    Called on every authenticated page load (progress, plans, dashboard).
-    Finalizes any past days that haven't been closed out yet, then keeps
-    today's DailyHistory row fresh if a plan already exists for today.
-    """
+    
     try:
         profile = request.user.profile
     except (UserProfile.DoesNotExist, AttributeError):
@@ -355,6 +295,11 @@ def handle_daily_history(request):
     today_plan = Plan.objects.filter(user=profile, plan_date=effective_today).first()
     if today_plan and today_plan.is_full_plan:
         create_or_update_daily_history(profile, today_plan, effective_today)
+    try:
+        from .burnout import run_daily_burnout_check
+        run_daily_burnout_check(profile, effective_today)
+    except Exception as e:
+        print(f"Burnout hook error: {e}")
 
 
 class RegisterView(View):
@@ -660,20 +605,7 @@ def chapter_selection(request):
 
 @login_required
 def save_all_chapters(request):
-    """
-    Bulk-saves onboarding chapter status choices.
-
-    IMPORTANT (revision-system consistency): when a chapter is marked
-    'Completed' here, we now also bulk-mark ALL of its sub-topics as
-    COMPLETED in UserSubTopicProgress. Without this, the reconciliation
-    logic in _get_chapter_progress_table() would see "Completed chapter,
-    0/12 sub-topics completed" on the very next page load and silently
-    downgrade the chapter back to 'Partial' - which would immediately
-    cancel the 5 ChapterRevision rows the manage_chapter_revisions
-    signal just created for it. Doing this keeps "Completed at
-    onboarding" consistent everywhere the app reads completion from,
-    and lets those chapters get real spaced-repetition revisions too.
-    """
+    
     if request.method != 'POST':
         return JsonResponse({'success': False, 'message': 'Invalid request method.'})
 
@@ -1167,10 +1099,7 @@ def plans_view(request):
 
 @login_required
 def get_date_history_api(request):
-    """
-    API endpoint to get history for a specific date.
-    Returns the plan, tasks, mood, and completion data for that date.
-    """
+   
     if request.method != 'GET':
         return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
     
@@ -1518,6 +1447,63 @@ def _filter_pending_chapters(chapter_progress, user):
             filtered.append({'subject': subj['subject'], 'chapters': subject_chapters})
     return filtered
 
+def _apply_recovery_chapter_filter(chapter_progress, user):
+    
+    filtered = []
+    for subj in chapter_progress:
+        subject_chapters = []
+        for ch in subj['chapters']:
+            if ch['status'] == 'Not_Started':
+                continue
+            chapter_obj = Chapter.objects.filter(
+                name=ch['name'], subject__name=subj['subject']
+            ).only('difficulty').first()
+            if chapter_obj and chapter_obj.difficulty == 'Hard':
+                continue
+            subject_chapters.append(ch)
+        if subject_chapters:
+            filtered.append({'subject': subj['subject'], 'chapters': subject_chapters})
+    return filtered
+
+
+WELLNESS_TASK_POOL = [
+    {'title': 'Wellness Break: Mindful Breathing',
+     'description': 'Take 10 minutes for slow, deep breathing away from your desk. No study material needed.'},
+    {'title': 'Wellness Break: Short Walk',
+     'description': 'Step outside (or just away from your study space) for a 10-15 minute walk.'},
+    {'title': 'Wellness Break: Journaling',
+     'description': "Spend 10 minutes writing down how you're feeling this week - no structure needed."},
+    {'title': 'Wellness Break: Stretch & Reset',
+     'description': 'A short 10-minute stretching routine to release tension before or after a task block.'},
+    {'title': 'Wellness Break: Disconnect',
+     'description': '10 minutes with no screens - just sit, listen to music, or talk to someone nearby.'},
+    {'title': 'Wellness Break: Gratitude Check-in',
+     'description': 'Write down 3 things, however small, that went okay today.'},
+    {'title': 'Wellness Break: Rest',
+     'description': 'A full 10 minutes of doing absolutely nothing productive - on purpose.'},
+]
+
+
+def _build_wellness_tasks(recovery_day):
+   
+    if not recovery_day:
+        return []
+    item = WELLNESS_TASK_POOL[(recovery_day - 1) % len(WELLNESS_TASK_POOL)]
+    return [{
+        'title': item['title'],
+        'description': item['description'],
+        'subject': 'Wellness',
+        'chapter': '',
+        'sub_topics': [],
+        'hours': 0.2,
+        'difficulty': 'EASY',
+        'priority': 'LOW',
+        'type': 'REVIEW',
+        'is_carry_over': False,
+        'is_backlog': False,
+        '_is_wellness': True,
+    }]
+
 
 def _get_completed_tasks_summary(plan):
     completed_tasks = Task.objects.filter(plan=plan, is_completed=True)
@@ -1596,21 +1582,7 @@ def _get_backlog_items(profile):
     ]
 
 def _get_due_revisions(profile, today):
-    """
-    Pulls whichever ChapterRevision rows are due for this user, capped
-    at MAX_REVISIONS_PER_DAY and sorted so the most overdue / earliest
-    revision numbers come first (Day+1 slipping matters more to the
-    forgetting curve than Day+30 slipping, and revision_number=1 - i.e.
-    a chapter completed very recently - naturally sorts ahead of a
-    later-revision-number entry from an older chapter when dates tie).
-
-    Anything due today but bumped by the MAX_REVISIONS_PER_DAY cap is
-    NOT left to passively go stale - it's explicitly pushed to the next
-    available slot (and its own later siblings cascade-adjusted too),
-    the same way a missed/partial revision would be, so "too many due
-    the same day" always resolves to a concrete next date instead of
-    just re-competing for a slot on every later call.
-    """
+    
     due_qs = (
         ChapterRevision.objects.filter(
             user=profile.user,
@@ -1651,19 +1623,7 @@ def _revision_display_name(revision_number):
     return ChapterRevision.REVISION_NAMES.get(revision_number, f"Revision {revision_number}")
 
 def _build_revision_tasks(due_revisions):
-    """
-    Turns due-revision dicts into Task-shaped dicts, matching the same
-    schema Gemini's parsed tasks use (title/description/subject/chapter/
-    sub_topics/hours/difficulty/priority/type/is_carry_over/is_backlog),
-    plus one extra key `_revision_id` that _execute_plan_generation()
-    reads (and strips before saving) to link the created Task back to
-    its ChapterRevision row.
-
-    Deterministic and AI-free by design - a recall check on already
-    mastered material doesn't need creative reasoning, and building it
-    server-side keeps the Gemini prompt/response small (see
-    gemini_service.py's note about not duplicating this).
-    """
+    
     tasks = []
     for rev in due_revisions:
         subtopic_names = list(
@@ -1697,10 +1657,7 @@ def _build_revision_tasks(due_revisions):
 
 @login_required
 def check_extra_revision_api(request):
-    """
-    Read-only check for a single upcoming revision that could be pulled
-    forward today. Called when the user completes all tasks.
-    """
+    
     try:
         profile = request.user.profile
     except UserProfile.DoesNotExist:
@@ -1785,21 +1742,7 @@ def check_extra_revision_api(request):
 
 @login_required
 def add_extra_revision_api(request):
-    """
-    Only called after explicit user opt-in. Re-derives the revision and
-    re-checks fit server-side - never trusts a stale frontend snapshot.
-    Creates the Task the same way _execute_plan_generation() does for a
-    normal due revision, but ADDS its hours on top of the plan's totals
-    instead of drawing from an existing budget, since this is extra
-    work beyond what was planned for the day.
-
-    ONE-EXTRA-REVISION-PER-DAY CAP: re-checked here too (not just in the
-    check endpoints) because this is the actual mutation - a stale
-    frontend state, a double-click, or two tabs both showing the offer
-    must never be able to create a second extra-revision task for the
-    same day. The guard is the same ai_recommendation flag check used
-    everywhere else this cap matters.
-    """
+    
     if request.method != 'POST':
         return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
 
@@ -1904,17 +1847,7 @@ def add_extra_revision_api(request):
 
 @login_required
 def generate_plan_api(request, regeneration_reason=None):
-    """
-    Kicks off plan generation and returns almost immediately.
-
-    The actual Gemini call (the slow part) now runs on a background
-    thread via _execute_plan_generation - this view only validates the
-    request, flips the plan into GENERATING, and starts that thread. The
-    frontend loader is no longer tied to how long Gemini takes; it can
-    show for a fixed 15s and move on, while `plan_generation_status_api`
-    (polled from anywhere on the site) reports when the background work
-    actually finishes so a toast can be shown.
-    """
+    
     if request.method != 'POST':
         return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
 
@@ -1994,27 +1927,7 @@ def generate_plan_api(request, regeneration_reason=None):
 
 
 def _execute_plan_generation(plan_id, profile_id, regeneration_reason=None):
-    """
-    Runs the actual (slow) Gemini call + task creation on a background
-    thread, outside the request/response cycle.
-
-    Runs on its own thread, so it needs `close_old_connections()` at the
-    start (in case this thread inherited a stale connection) and in the
-    `finally` block (so it doesn't leak a connection Django doesn't know
-    to reuse/close on its own, since there's no request cycle to do that
-    for us here).
-
-    REVISION INTEGRATION: before calling Gemini, we pull whatever
-    ChapterRevision rows are due today (_get_due_revisions), turn them
-    into ready-made Task dicts (_build_revision_tasks), and subtract
-    their hours from the budget handed to Gemini. Gemini therefore only
-    ever plans the LEFTOVER hours - it never has to reason about
-    revisions at all, which keeps the prompt/response small and the
-    call fast. The revision task dicts are prepended to whatever Gemini
-    returns, and both go through the exact same Task-creation loop
-    below, so revisions and AI tasks end up as ordinary Task rows -
-    revisions are just tagged via the ChapterRevision.task FK afterward.
-    """
+   
     close_old_connections()
     try:
         profile = UserProfile.objects.get(id=profile_id)
@@ -2035,16 +1948,33 @@ def _execute_plan_generation(plan_id, profile_id, regeneration_reason=None):
         all_chapter_progress = _get_chapter_progress_table(profile.user, profile, exam_prefix)
         pending_chapters = _filter_pending_chapters(all_chapter_progress, profile.user)
 
+        try:
+            from .burnout import get_recovery_context
+            recovery_active, recovery_day = get_recovery_context(profile, today)
+        except Exception as e:
+            print(f"Burnout recovery-context error (plan generation continuing normally): {e}")
+            recovery_active, recovery_day = False, None
+
+        if recovery_active:
+            try:
+                pending_chapters = _apply_recovery_chapter_filter(pending_chapters, profile.user)
+            except Exception as e:
+                print(f"Recovery chapter filter error (continuing without filter): {e}")
+
         backlog_items = _get_backlog_items(profile)
         yesterday_summary = _get_yesterday_summary(profile)
         completed_tasks_summary = _get_completed_tasks_summary(plan)
 
-        # ---- Revisions: computed server-side, BEFORE the Gemini call ----
         due_revisions = _get_due_revisions(profile, today)
         revision_task_dicts = _build_revision_tasks(due_revisions)
         revision_hours_total = sum(t['hours'] for t in revision_task_dicts)
 
         ai_budget_hours = round(max(0.5, remaining_hours - revision_hours_total), 1)
+
+        if recovery_active:
+            ai_budget_hours = round(max(0.5, ai_budget_hours * 0.6), 1)
+
+        wellness_task_dicts = _build_wellness_tasks(recovery_day) if recovery_active else []
 
         gemini_generator = GeminiPlanGenerator()
         ai_response = gemini_generator.generate_plan(
@@ -2059,6 +1989,7 @@ def _execute_plan_generation(plan_id, profile_id, regeneration_reason=None):
             completed_hours=completed_hours,
             regeneration_reason=regeneration_reason,
             has_scheduled_revisions=bool(revision_task_dicts),
+            recovery_week_active=recovery_active,
         )
         existing_tasks.filter(is_completed=False).delete()
 
@@ -2067,7 +1998,7 @@ def _execute_plan_generation(plan_id, profile_id, regeneration_reason=None):
         plan.name = ai_response.get('plan_name', f"Study Plan - {today.strftime('%b %d, %Y')}")
         plan.save()
 
-        tasks_data = revision_task_dicts + ai_response.get('tasks', [])
+        tasks_data = revision_task_dicts + wellness_task_dicts + ai_response.get('tasks', [])
 
         for idx, task_data in enumerate(tasks_data):
             subtopic_ids = []
@@ -2092,6 +2023,7 @@ def _execute_plan_generation(plan_id, profile_id, regeneration_reason=None):
                     pass
 
             revision_id = task_data.get('_revision_id')
+            is_wellness = task_data.get('_is_wellness', False)
 
             new_task = Task.objects.create(
                 plan=plan,
@@ -2105,13 +2037,14 @@ def _execute_plan_generation(plan_id, profile_id, regeneration_reason=None):
                 status='PENDING',
                 due_date=today,
                 order=idx,
-                ai_generated=(revision_id is None),
+                ai_generated=(revision_id is None and not is_wellness),
                 ai_recommendation={
                     'difficulty': task_data.get('difficulty', 'MEDIUM'),
                     'priority': task_data.get('priority', 'MEDIUM'),
                     'is_carry_over': task_data.get('is_carry_over', False),
                     'is_backlog': task_data.get('is_backlog', False),
                     'is_revision': revision_id is not None,
+                    'is_wellness_task': is_wellness,
                 }
             )
 
@@ -2160,16 +2093,7 @@ def _execute_plan_generation(plan_id, profile_id, regeneration_reason=None):
 
 @login_required
 def plan_generation_status_api(request):
-    """
-    Polled from a small script included on every page (not just
-    /plans/), so the "plan ready" toast can appear no matter where the
-    user is browsing when the background thread finishes.
-
-    `notified` flips to True the moment a COMPLETED/FAILED status is
-    served from here, via an atomic filter().update(), so the toast
-    fires exactly once even if two tabs happen to poll at the same
-    instant.
-    """
+    
     try:
         profile = request.user.profile
     except UserProfile.DoesNotExist:
@@ -2424,10 +2348,7 @@ def toggle_task_api(request):
 
 
 def _check_chapter_completion(user, profile, chapter):
-    """
-    Check if all sub-topics of a chapter are completed. If so, mark the
-    chapter Completed and resolve any open backlog items pointing at it.
-    """
+    
     all_subtopics = ChapterSubTopic.objects.filter(chapter=chapter)
     total_count = all_subtopics.count()
 
@@ -2791,12 +2712,7 @@ def get_user_rank(user_profile, week_start=None):
     
     return entry.rank if entry else None
 def get_available_leaderboard_weeks(n=4):
-    """
-    Week_start dates for the current week and the (n-1) preceding weeks,
-    newest first. Nothing needs to be deleted between weeks for this to
-    work - WeeklyLeaderboardCache rows persist once created, so the past
-    4 weeks are already "stored" by the time this is called.
-    """
+   
     effective_today = get_effective_today()
     current_week_start = get_week_start_for_leaderboard(effective_today)
     return [current_week_start - timedelta(weeks=i) for i in range(n)]
@@ -2811,11 +2727,7 @@ def get_week_label(week_offset):
 
 
 def get_monthly_leaderboard_data(weeks=4, limit=100):
-    """
-    Rolls up the last `weeks` WeeklyLeaderboardCache entries per user into
-    a monthly ranking. Pure aggregation over already-persisted weekly
-    rows - no new model/table needed.
-    """
+   
     week_starts = get_available_leaderboard_weeks(weeks)
 
     entries = WeeklyLeaderboardCache.objects.filter(
@@ -3007,10 +2919,7 @@ LEARNING_RATE_WINDOW_DAYS = 14
 
 
 def get_syllabus_forecast(user, profile, exam_prefix):
-    """
-    Projects whether the user will finish the syllabus before their exam
-    date, based on their actual average sub-topic completion rate.
-    """
+    
     relevant_subtopics = ChapterSubTopic.objects.filter(
         models.Q(chapter__subject__exam_type='BOTH') |
         models.Q(chapter__subject__exam_type=exam_prefix)
@@ -3384,10 +3293,7 @@ def stats_view(request):
 
 @login_required
 def streak_api(request):
-    """
-    API endpoint to get streak data for the current user.
-    Returns current streak, longest streak, status, and history.
-    """
+    
     try:
         profile = request.user.profile
     except UserProfile.DoesNotExist:
@@ -3413,11 +3319,7 @@ def streak_api(request):
 
 @login_required
 def monthly_leaderboard_api(request):
-    """
-    API endpoint for the rolled-up "last 4 weeks" leaderboard. Built
-    entirely from the WeeklyLeaderboardCache rows the weekly view already
-    persists - no extra model/table needed.
-    """
+   
     try:
         profile = request.user.profile
     except UserProfile.DoesNotExist:
@@ -3479,11 +3381,7 @@ def monthly_leaderboard_api(request):
 
 @login_required
 def create_future_plan_api(request):
-    """
-    API endpoint to create OR UPDATE plans for dates.
-    Supports: Regular Study, Non-Study Day, Mock Test, Custom Day
-    If a plan already exists for the date, it will be updated.
-    """
+    
     if request.method != 'POST':
         return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
     
@@ -3831,12 +3729,7 @@ def get_user_subjects_api(request):
 
 @login_required
 def revisions_view(request):
-    """
-    View to display revisions in 3 tabs:
-    - Today's Scheduled Revisions
-    - Upcoming This Week
-    - Completed
-    """
+    
     try:
         profile = request.user.profile
     except UserProfile.DoesNotExist:
@@ -3907,23 +3800,6 @@ def revisions_view(request):
 
 @login_required
 def add_custom_task_api(request):
-    """
-    Lets the user add a custom task (Learn/Practice/Revise) to today's plan.
-
-    mode='add'     -> task is appended on top of today's plan; its hours
-                       are ADDED to plan.total_study_hours (same pattern
-                       as add_extra_revision_api).
-    mode='replace' -> an existing pending task (replace_task_id) is
-                       removed from today's plan and the custom task
-                       takes its place. plan.total_study_hours is left
-                       UNCHANGED — the user's overall daily target stays
-                       the same regardless of how the custom task's own
-                       hours compare to the replaced task's hours.
-                       replace_action controls what happens to the
-                       removed task:
-                         'backlog' -> turned into a Backlog item first
-                         'delete'  -> discarded with no trace
-    """
     if request.method != 'POST':
         return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
 
@@ -4041,12 +3917,6 @@ def add_custom_task_api(request):
 
 @login_required
 def get_chapters_for_subject_api(request):
-    """
-    Live chapter search for the custom-task modal. Returns chapters for
-    a given subject_id, optionally filtered by a search query `q` for
-    type-ahead search. Capped at 20 results — this backs an autocomplete
-    dropdown, not a full listing page.
-    """
     if request.method != 'GET':
         return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
 
@@ -4069,3 +3939,78 @@ def get_chapters_for_subject_api(request):
     except Exception as e:
         print(f"Get chapters for subject error: {e}")
         return JsonResponse({'status': 'error', 'message': str(e)})
+
+@login_required
+def burnout_status_api(request):
+    """Read-only: latest tier + whether a card should be shown right now."""
+    try:
+        profile = request.user.profile
+    except UserProfile.DoesNotExist:
+        return JsonResponse({'status': 'error', 'message': 'Profile not found.'}, status=404)
+
+    from .burnout import get_active_recovery_state
+    from .models import BurnoutSignalSnapshot, TierNotificationLog
+
+    today = get_effective_today()
+    snapshot = BurnoutSignalSnapshot.objects.filter(user=profile, date=today).first()
+    pending_notification = TierNotificationLog.objects.filter(
+        user=profile, resolved=False
+    ).order_by('-shown_at').first()
+    recovery_state = get_active_recovery_state(profile)
+
+    return JsonResponse({
+        'status': 'success',
+        'tier': snapshot.tier if snapshot else 0,
+        'show_card': pending_notification is not None,
+        'card_tier': pending_notification.tier if pending_notification else None,
+        'recovery_active': recovery_state is not None,
+        'recovery_day': recovery_state.day_number if recovery_state else None,
+    })
+
+
+@login_required
+def dismiss_burnout_card_api(request):
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
+    try:
+        profile = request.user.profile
+        data = json.loads(request.body)
+        tier = int(data.get('tier'))
+    except Exception:
+        return JsonResponse({'status': 'error', 'message': 'Invalid request.'})
+
+    from .burnout import dismiss_tier_notification
+    dismiss_tier_notification(profile, tier)
+    return JsonResponse({'status': 'success'})
+
+
+@login_required
+def start_recovery_week_api(request):
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
+    try:
+        profile = request.user.profile
+    except UserProfile.DoesNotExist:
+        return JsonResponse({'status': 'error', 'message': 'Profile not found.'}, status=404)
+
+    from .burnout import start_recovery_week
+    today = get_effective_today()
+    state = start_recovery_week(profile, today)
+    if not state:
+        return JsonResponse({'status': 'error', 'message': 'Recovery Week is unavailable right now.'})
+    return JsonResponse({'status': 'success', 'message': 'Recovery Week started.', 'start_date': state.start_date.isoformat()})
+
+
+@login_required
+def end_recovery_week_api(request):
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
+    try:
+        profile = request.user.profile
+    except UserProfile.DoesNotExist:
+        return JsonResponse({'status': 'error', 'message': 'Profile not found.'}, status=404)
+
+    from .burnout import end_recovery_week_manual
+    today = get_effective_today()
+    end_recovery_week_manual(profile, today)
+    return JsonResponse({'status': 'success', 'message': 'Recovery Week ended.'})

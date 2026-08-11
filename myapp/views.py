@@ -1,3 +1,5 @@
+import profile
+
 from django.shortcuts import redirect, get_object_or_404
 from django.views.generic import TemplateView
 from django.views import View
@@ -6,7 +8,8 @@ from django.utils.decorators import method_decorator
 from django.http import JsonResponse
 from django.urls import reverse
 import json
-from users.models import UserProfile, Plan, Task
+from users.burnout import get_active_recovery_state
+from users.models import TierNotificationLog, UserProfile, Plan, Task
 from users.views import handle_daily_history, create_or_update_daily_history, get_effective_today
 from users.streak_utils import get_streak_status, get_streak_history
 from datetime import date, timedelta, datetime
@@ -28,6 +31,7 @@ from users.views import (
 )
 from django.utils import timezone
 from users.streak_utils import update_user_streak, get_streak_status, get_streak_history
+
 
 class LandingView(TemplateView):
     template_name = 'core/landing.html'
@@ -57,12 +61,19 @@ class DashboardView(TemplateView):
         context = super().get_context_data(**kwargs)
         user = self.request.user
 
+        from users.models import BurnoutSignalSnapshot, TierNotificationLog
+        from users.burnout import get_active_recovery_state
+
         try:
             profile = user.profile
+            
             context['profile'] = profile
             context['display_name'] = profile.first_name or user.email
 
             today = get_effective_today()
+            burnout_snapshot = BurnoutSignalSnapshot.objects.filter(user=profile, date=today).first()
+            pending_burnout_notification = TierNotificationLog.objects.filter(user=profile, resolved=False).order_by('-shown_at').first()
+            recovery_state = get_active_recovery_state(profile)
             today_plan = Plan.objects.filter(user=profile, plan_date=today).first()
 
             has_mood = today_plan and today_plan.has_mood
@@ -234,6 +245,11 @@ class DashboardView(TemplateView):
                 'is_generating': is_generating,
                 'generation_error': generation_error,
                 'all_done_today': all_done_today,
+                'burnout_tier': burnout_snapshot.tier if burnout_snapshot else 0,
+                'show_burnout_card': pending_burnout_notification is not None,
+                'burnout_card_tier': pending_burnout_notification.tier if pending_burnout_notification else None,
+                'recovery_active': recovery_state is not None,
+                'recovery_day': recovery_state.day_number if recovery_state else None,
             })
 
         except UserProfile.DoesNotExist:
