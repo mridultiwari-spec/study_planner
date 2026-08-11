@@ -1479,6 +1479,8 @@ class ChapterRevision(models.Model):
             progress.last_revision_date = timezone.localtime().date()
             progress.save(update_fields=['revision_count', 'last_revision_date', 'updated_at'])
 
+        _schedule_next_revision(self, self.completed_date.date())
+
     def mark_incomplete(self):
         """Reverse mark_completed() - used when a task gets un-toggled."""
         self.status = RevisionStatusChoices.DUE
@@ -1491,6 +1493,14 @@ class ChapterRevision(models.Model):
         if progress and progress.revision_count > 0:
             progress.revision_count = max(0, progress.revision_count - 1)
             progress.save(update_fields=['revision_count', 'updated_at'])
+
+        ChapterRevision.objects.filter(
+            user=self.user, chapter=self.chapter,
+            revision_number=self.revision_number + 1,
+            status=RevisionStatusChoices.PENDING,
+            task__isnull=True,
+            difficulty_rating__isnull=True,
+        ).delete()
 
 class RevisionQuizQuestion(models.Model):
 
@@ -1657,6 +1667,23 @@ def update_leaderboard_on_task_completion(sender, instance, created, **kwargs):
                 update_leaderboard_for_user(instance.user, week_start)
         except Exception as e:
             print(f"Leaderboard signal error: {e}")
+def _compute_revision_hours(chapter):
+    """
+    Shared by manage_chapter_revisions (revision #1) and
+    _schedule_next_revision (revisions #2-5) so both compute hours
+    identically: 50% of the chapter's total sub-topic hours, clamped.
+    """
+    chapter_total_hours = ChapterSubTopic.objects.filter(
+        chapter=chapter
+    ).aggregate(total=models.Sum('estimated_hours'))['total']
+    chapter_total_hours = float(chapter_total_hours or 0)
+
+    revision_hours = chapter_total_hours * ChapterRevision.REVISION_HOURS_FRACTION
+    revision_hours = max(
+        ChapterRevision.REVISION_HOURS_MIN,
+        min(ChapterRevision.REVISION_HOURS_MAX, revision_hours)
+    )
+    return round(revision_hours, 1)
 
 def _find_next_available_revision_slot(user, candidate_date, exclude_dates=None, max_per_day=1):
     
@@ -1671,6 +1698,33 @@ def _find_next_available_revision_slot(user, candidate_date, exclude_dates=None,
     ):
         candidate_date += timedelta(days=1)
     return candidate_date
+
+def _schedule_next_revision(revision, completion_date):
+    
+    if revision.revision_number >= 5:
+        return None
+
+    next_number = revision.revision_number + 1
+
+    already_exists = ChapterRevision.objects.filter(
+        user=revision.user, chapter=revision.chapter, revision_number=next_number
+    ).exists()
+    if already_exists:
+        return None
+
+    gap_days = ChapterRevision.REVISION_OFFSETS[revision.revision_number]
+    candidate = completion_date + timedelta(days=gap_days)
+    candidate = _find_next_available_revision_slot(revision.user, candidate)
+
+    return ChapterRevision.objects.create(
+        user=revision.user,
+        chapter=revision.chapter,
+        revision_number=next_number,
+        scheduled_date=candidate,
+        estimated_hours=_compute_revision_hours(revision.chapter),
+        status=RevisionStatusChoices.PENDING,
+    )
+
 def _cascade_adjust_subsequent_revisions(revision, effective_today):
    
     later = ChapterRevision.objects.filter(
@@ -1782,23 +1836,17 @@ def manage_chapter_revisions(sender, instance, created, **kwargs):
                 else timezone.localtime().date()
             )
 
-            claimed_dates = set()
-            revisions = []
-            for idx, offset in enumerate(ChapterRevision.REVISION_OFFSETS):
-                candidate = completion_date + timedelta(days=offset)
-                candidate = _find_next_available_revision_slot(
-                    instance.user, candidate, exclude_dates=claimed_dates
-                )
-                claimed_dates.add(candidate)
-                revisions.append(ChapterRevision(
-                    user=instance.user,
-                    chapter=instance.chapter,
-                    revision_number=idx + 1,
-                    scheduled_date=candidate,
-                    estimated_hours=revision_hours,
-                    status=RevisionStatusChoices.PENDING,
-                ))
-            ChapterRevision.objects.bulk_create(revisions, ignore_conflicts=True)
+            candidate = completion_date + timedelta(days=ChapterRevision.REVISION_OFFSETS[0])
+            candidate = _find_next_available_revision_slot(instance.user, candidate)
+
+            ChapterRevision.objects.create(
+                user=instance.user,
+                chapter=instance.chapter,
+                revision_number=1,
+                scheduled_date=candidate,
+                estimated_hours=revision_hours,
+                status=RevisionStatusChoices.PENDING,
+            )
         else:
             ChapterRevision.objects.filter(
                 user=instance.user,

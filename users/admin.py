@@ -6,6 +6,7 @@ from .models import (
     CustomUser, UserProfile, Subject, Chapter, UserChapterProgress,
     ChapterSubTopic, UserSubTopicProgress, DailyHistory,
     Plan, Task, Backlog, WeeklyLeaderboardCache, ChapterRevision,
+    RevisionQuizQuestion,
     MoodChoices, PlanStatusChoices, TaskStatusChoices,
     BacklogPriorityChoices, BacklogStatusChoices, RevisionStatusChoices
 )
@@ -788,6 +789,65 @@ class ChapterRevisionAdmin(admin.ModelAdmin):
             'classes': ('collapse',)
         }),
     )
+
+@admin.register(RevisionQuizQuestion)
+class RevisionQuizQuestionAdmin(admin.ModelAdmin):
+    """
+    Revision Quiz Question Admin Configuration - ALL fields visible
+
+    The 5 MCQ recall-check questions generated per ChapterRevision.
+    This model previously had no admin registration at all.
+    """
+    list_display = (
+        'id',
+        'revision',
+        'order',
+        'question_preview',
+        'correct_option',
+        'selected_option',
+        'is_correct',
+        'created_at',
+    )
+
+    list_filter = (
+        'is_correct',
+        'correct_option',
+        'order',
+    )
+
+    search_fields = (
+        'question_text',
+        'revision__user__email',
+        'revision__chapter__name',
+    )
+
+    ordering = ('revision', 'order')
+    raw_id_fields = ('revision',)
+    readonly_fields = ('created_at',)
+
+    fieldsets = (
+        ('Revision & Order', {
+            'fields': ('revision', 'order')
+        }),
+        ('Question', {
+            'fields': ('question_text', 'option_a', 'option_b', 'option_c', 'option_d')
+        }),
+        ('Answer Key', {
+            'fields': ('correct_option', 'explanation')
+        }),
+        ('User Response', {
+            'fields': ('selected_option', 'is_correct')
+        }),
+        ('Timestamps', {
+            'fields': ('created_at',),
+            'classes': ('collapse',)
+        }),
+    )
+
+    def question_preview(self, obj):
+        """Preview question text"""
+        return obj.question_text[:60] + '...' if len(obj.question_text) > 60 else obj.question_text
+    question_preview.short_description = 'Question'
 
 
 @admin.register(WeeklyLeaderboardCache)

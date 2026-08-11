@@ -1213,14 +1213,12 @@ def get_date_history_api(request):
         }
         
         if plan:
-            # ============================================================
-            # ADD PLAN TYPE INFORMATION
-            # ============================================================
+           
             response_data['plan_id'] = plan.id
             response_data['plan_type'] = plan.plan_type
             response_data['plan_type_display'] = dict(Plan.PLAN_TYPE_CHOICES).get(plan.plan_type, 'Regular Study')
             
-            # Add plan type specific details
+            
             if plan.plan_type == 'NON_STUDY':
                 response_data['non_study_reason'] = plan.non_study_reason
             elif plan.plan_type == 'MOCK_TEST':
@@ -1229,9 +1227,7 @@ def get_date_history_api(request):
             elif plan.plan_type == 'CUSTOM':
                 response_data['custom_title'] = plan.custom_title
                 response_data['custom_description'] = plan.custom_description
-            # ============================================================
-            # END PLAN TYPE INFORMATION
-            # ============================================================
+            
             
             mood_display_map = {
                 'ENERGETIC': 'Energetic',
@@ -2619,10 +2615,7 @@ def calculate_leaderboard_score(metrics):
 
 
 def update_weekly_leaderboard(week_start=None):
-    """
-    Update the weekly leaderboard cache for all users.
-    Uses update_or_create to handle existing entries properly.
-    """
+    
     if not week_start:
         effective_today = get_effective_today()
         week_start = get_week_start_for_leaderboard(effective_today)

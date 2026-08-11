@@ -256,6 +256,18 @@
       });
   }
 
+  function skipMoodForToday() {
+  const hidden = document.getElementById("selected_mood");
+
+  if (!hidden) return;
+
+  hidden.value = "NEUTRAL";
+
+  submitMood({
+    preventDefault: function () {}
+  });
+}
+
   function saveMoodAndGeneratePlan(
     mood,
     baseHours,
@@ -1261,6 +1273,7 @@
   window.onCustomTaskSubjectChanged = onCustomTaskSubjectChanged;
   window.onCustomTaskChapterInput = onCustomTaskChapterInput;
   window.selectChapterSuggestion = selectChapterSuggestion;
+  window.skipMoodForToday = skipMoodForToday;
 
   document.addEventListener("DOMContentLoaded", function () {
     extraRevisionAdded = false;

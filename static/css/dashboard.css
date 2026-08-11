@@ -2365,7 +2365,30 @@ body {
         5px 5px;
     background-repeat: no-repeat;
 }
+.modal-actions {
+    position: relative;
+    margin-top: 1.5rem;
+    padding-bottom: 2.5rem;
+}
 
+.skip-today-link {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: #9A9AAF;
+    text-decoration: none;
+
+    cursor: pointer;
+    transition: color 0.2s ease;
+}
+
+.skip-today-link:hover {
+    color: #C0C0CC;
+    text-decoration: underline;
+}
 .replace-task-select:hover {
     background-color: rgba(255, 255, 255, 0.04);
     border-color: var(--border-medium);
